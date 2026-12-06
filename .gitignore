@@ -11,3 +11,10 @@ conf.d/*.ps1
 !conf.d/*.example
 
 docs/development/instructions/*
+
+# Local assistant configuration
+/.codex/
+/.agents/
+/AGENT.md
+/AGENTS.md
+/docs/codex-context/

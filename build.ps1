@@ -147,6 +147,32 @@ Write-Host "Project: $(Split-Path -Leaf (Get-Location))" -ForegroundColor Gray
 Write-Host "Location: $(Get-Location)" -ForegroundColor Gray
 Write-Host ""
 
+# Update the build number once for every invocation, before any Maven work.
+$versionPath = Join-Path (Get-Location).Path "src/main/resources/version.xml"
+try {
+    $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
+    $versionText = $utf8.GetString([System.IO.File]::ReadAllBytes($versionPath))
+    $versionXml = New-Object System.Xml.XmlDocument
+    $versionXml.LoadXml($versionText.TrimStart([char] 0xFEFF))
+    $customNodes = $versionXml.SelectNodes('/version/custom')
+    $matches = [regex]::Matches($versionText, '(<custom>\s*[^<]*?\bBuild\s+)([0-9]+)(\s*</custom>)')
+    if ($customNodes.Count -ne 1 -or $matches.Count -ne 1) {
+        throw "Expected one custom version containing a numeric Build value"
+    }
+    $number = [long]::Parse($matches[0].Groups[2].Value)
+    if ($number -eq [long]::MaxValue) {
+        throw "Build number cannot be incremented"
+    }
+    $numberGroup = $matches[0].Groups[2]
+    $updatedVersion = $versionText.Remove($numberGroup.Index, $numberGroup.Length).Insert($numberGroup.Index, ($number + 1).ToString())
+    [System.IO.File]::WriteAllBytes($versionPath, $utf8.GetBytes($updatedVersion))
+    Write-Host "[OK] Updated build number: $number -> $($number + 1)" -ForegroundColor Green
+} catch {
+    Write-Host "[ERROR] Failed to update build number in ${versionPath}: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
+Write-Host ""
+
 # Step 3: Apply code formatting
 $currentStep = 3
 Write-Host "[STEP $currentStep/$totalSteps] Applying code formatting with Spotless..." -ForegroundColor Yellow
