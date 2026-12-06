@@ -16,13 +16,13 @@ import java.net.URI;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketClose;
-import org.eclipse.jetty.websocket.api.annotations.OnWebSocketConnect;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketError;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketMessage;
+import org.eclipse.jetty.websocket.api.annotations.OnWebSocketOpen;
 import org.eclipse.jetty.websocket.api.annotations.WebSocket;
-import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.sonoff.internal.dto.requests.WebsocketRequest;
 import org.slf4j.Logger;
@@ -82,9 +82,8 @@ public class SonoffWebSocketConnection {
     public void start() {
         if (!url.equals("")) {
             try {
-                ClientUpgradeRequest request = new ClientUpgradeRequest();
                 URI uri = new URI(url);
-                websocketClient.connect(this, uri, request);
+                websocketClient.connect(this, uri);
             } catch (Exception e) {
                 logger.error("Websocket Login Exception:{}, {}", e.getMessage(), e.getStackTrace());
                 listener.websocketConnected(false);
@@ -111,16 +110,16 @@ public class SonoffWebSocketConnection {
         logger.debug("Websocket Sending Message:{}", message);
         Session session = this.session;
         if (session != null) {
-            session.getRemote().sendStringByFuture(message);
+            session.sendText(message, Callback.NOOP);
         } else {
             logger.error("WebSocket couldn't send the message {} as the session was null", message);
         }
     }
 
-    @OnWebSocketConnect
+    @OnWebSocketOpen
     public void onConnect(Session session) {
         this.session = session;
-        logger.debug("WebSocket Socket successfully connected to {}", session.getRemoteAddress().getAddress());
+        logger.debug("WebSocket Socket successfully connected to {}", session.getRemoteSocketAddress());
         listener.websocketConnected(true);
     }
 

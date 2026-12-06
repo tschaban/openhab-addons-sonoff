@@ -20,12 +20,12 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.BufferingResponseListener;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.api.Result;
-import org.eclipse.jetty.client.util.BufferingResponseListener;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Response;
+import org.eclipse.jetty.client.Result;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessageEncryptionUtilities;
 import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessageUtilities;
 import org.openhab.binding.sonoff.internal.dto.requests.ApiLoginRequest;
@@ -132,13 +132,15 @@ public class SonoffApiConnection {
         ApiLoginRequest request = new ApiLoginRequest(this.email, this.password, this.countryCode);
         logger.debug("Api Login Request:{}", gson.toJson(request));
         try {
-            ContentResponse contentResponse = httpClient.newRequest(url).header("accept", "application/json")
-                    .header("Content-Type", "application/json").header("X-CK-Appid", this.appId)
-                    .header("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce())
-                    .header("Authorization",
-                            "Sign " + new SonoffCommandMessageEncryptionUtilities().getAuthMac(this.appSecret,
-                                    gson.toJson(request)))
-                    .method("POST").content(new StringContentProvider(gson.toJson(request)), "application/json").send();
+            String authorization = "Sign "
+                    + new SonoffCommandMessageEncryptionUtilities().getAuthMac(this.appSecret, gson.toJson(request));
+            ContentResponse contentResponse = httpClient.newRequest(url)
+                    .headers(headers -> headers.put("accept", "application/json"))
+                    .headers(headers -> headers.put("Content-Type", "application/json"))
+                    .headers(headers -> headers.put("X-CK-Appid", this.appId))
+                    .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce()))
+                    .headers(headers -> headers.put("Authorization", authorization)).method("POST")
+                    .body(new StringRequestContent("application/json", gson.toJson(request))).send();
             if (contentResponse != null) {
                 logger.debug("Api Login Response:{}", contentResponse.getContentAsString());
                 JsonObject loginResponse = gson.fromJson(contentResponse.getContentAsString(), JsonObject.class);
@@ -187,9 +189,11 @@ public class SonoffApiConnection {
         // WsServerResponse response = new WsServerResponse();
         logger.debug("Websocket URL Request:{}", gson.toJson(request));
         try {
-            ContentResponse contentResponse = httpClient.newRequest(this.dispUrl).header("accept", "application/json")
-                    .header("Content-Type", "application/json; utf-8").header("Authorization", "Bearer " + this.at)
-                    .method("POST").content(new StringContentProvider(gson.toJson(request)), "application/json").send();
+            ContentResponse contentResponse = httpClient.newRequest(this.dispUrl)
+                    .headers(headers -> headers.put("accept", "application/json"))
+                    .headers(headers -> headers.put("Content-Type", "application/json; utf-8"))
+                    .headers(headers -> headers.put("Authorization", "Bearer " + this.at)).method("POST")
+                    .body(new StringRequestContent("application/json", gson.toJson(request))).send();
             logger.debug("Websocket URL Response:{}", contentResponse.getContentAsString());
             WsServerResponse response = gson.fromJson(contentResponse.getContentAsString(), WsServerResponse.class);
             if (response != null) {
@@ -215,9 +219,12 @@ public class SonoffApiConnection {
         GeneralRequest request = new GeneralRequest(this.appId);
         logger.debug("Api Cache Request:{}", gson.toJson(request));
         String url = this.baseUrl + "/v2/device/thing";
-        ContentResponse contentResponse = httpClient.newRequest(url).header("Authorization", "Bearer " + this.at)
-                .header("Content-Type", "application/json").header("X-CK-Appid", this.appId)
-                .header("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce()).method("GET").send();
+        ContentResponse contentResponse = httpClient.newRequest(url)
+                .headers(headers -> headers.put("Authorization", "Bearer " + this.at))
+                .headers(headers -> headers.put("Content-Type", "application/json"))
+                .headers(headers -> headers.put("X-CK-Appid", this.appId))
+                .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce())).method("GET")
+                .send();
         logger.debug("Api Cache response:{}", contentResponse.getContentAsString());
         return contentResponse.getContentAsString();
     }
@@ -230,10 +237,12 @@ public class SonoffApiConnection {
         request.getThings().add(thing);
         String url = this.baseUrl + "/v2/device/thing";
         logger.debug("Api Get Device Request for id:{}", deviceid);
-        ContentResponse response = httpClient.newRequest(url).header("Content-Type", "application/json")
-                .header("X-CK-Appid", this.appId).header("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce())
-                .header("Authorization", "Bearer " + this.at)
-                .content(new StringContentProvider(gson.toJson(request)), "application/json").method("POST").send();
+        ContentResponse response = httpClient.newRequest(url)
+                .headers(headers -> headers.put("Content-Type", "application/json"))
+                .headers(headers -> headers.put("X-CK-Appid", this.appId))
+                .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce()))
+                .headers(headers -> headers.put("Authorization", "Bearer " + this.at))
+                .body(new StringRequestContent("application/json", gson.toJson(request))).method("POST").send();
         return response.getContentAsString();
     }
 
@@ -241,9 +250,10 @@ public class SonoffApiConnection {
         GeneralRequest request = new GeneralRequest(this.appId);
         logger.debug("Api Devices Request:{}", gson.toJson(request));
         String url = this.baseUrl + "/v2/device/thing";
-        httpClient.newRequest(url).header("Authorization", "Bearer " + this.at)
-                .header("Content-Type", "application/json").header("X-CK-Appid", this.appId)
-                .header("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce()).method("GET")
+        httpClient.newRequest(url).headers(headers -> headers.put("Authorization", "Bearer " + this.at))
+                .headers(headers -> headers.put("Content-Type", "application/json"))
+                .headers(headers -> headers.put("X-CK-Appid", this.appId))
+                .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce())).method("GET")
                 .send(new BufferingResponseListener(8 * 1024 * 1024) {
                     @Override
                     public void onComplete(@Nullable Result result) {
@@ -273,11 +283,12 @@ public class SonoffApiConnection {
         request.getThings().add(thing);
         String url = this.baseUrl + "/v2/device/thing";
         logger.debug("Api Get Device Request for id:{}", deviceid);
-        httpClient.newRequest(url).header("Content-Type", "application/json").header("X-CK-Appid", this.appId)
-                .header("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce())
-                .header("Authorization", "Bearer " + this.at)
-                .content(new StringContentProvider(gson.toJson(request)), "application/json").method("POST")
-                .send(new Response.Listener.Adapter() {
+        httpClient.newRequest(url).headers(headers -> headers.put("Content-Type", "application/json"))
+                .headers(headers -> headers.put("X-CK-Appid", this.appId))
+                .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce()))
+                .headers(headers -> headers.put("Authorization", "Bearer " + this.at))
+                .body(new StringRequestContent("application/json", gson.toJson(request))).method("POST")
+                .send(new Response.Listener() {
                     @Override
                     public void onContent(@Nullable Response contentResponse, @Nullable ByteBuffer buffer) {
                         String response = StandardCharsets.UTF_8.decode(buffer).toString();

@@ -31,8 +31,8 @@ import javax.jmdns.JmDNS;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.util.StringContentProvider;
+import org.eclipse.jetty.client.Response;
+import org.eclipse.jetty.client.StringRequestContent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -132,10 +132,10 @@ public class SonoffLanConnection {
     public void sendMessage(String url, String payload) {
         logger.debug("Sending LAN Update to {}", url);
         try {
-            httpClient.newRequest(url).method("POST").header("accept", "application/json")
-                    .header("Content-Type", "application/json; utf-8")
-                    .content(new StringContentProvider(payload), "application/json").timeout(10, TimeUnit.SECONDS)
-                    .send(new Response.Listener.Adapter() {
+            httpClient.newRequest(url).method("POST").headers(headers -> headers.put("accept", "application/json"))
+                    .headers(headers -> headers.put("Content-Type", "application/json; utf-8"))
+                    .body(new StringRequestContent("application/json", payload)).timeout(10, TimeUnit.SECONDS)
+                    .send(new Response.Listener() {
                         @Override
                         public void onContent(@Nullable Response response, @Nullable ByteBuffer buffer) {
                             if (buffer != null) {

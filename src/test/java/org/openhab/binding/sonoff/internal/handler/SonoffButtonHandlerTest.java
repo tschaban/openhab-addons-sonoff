@@ -394,7 +394,7 @@ class SonoffButtonHandlerTest {
         ChannelUID channelUID = new ChannelUID(thingUID, "button0");
 
         // Execute - WiFi buttons are read-only, all commands are ignored
-        handler.handleCommand(channelUID, OpenClosedType.OPEN);
+        handler.handleCommand(channelUID, org.openhab.core.library.types.OnOffType.ON);
 
         // Verify - button handlers don't process commands, no verification needed
         // The handleCommand method is empty for button handlers
