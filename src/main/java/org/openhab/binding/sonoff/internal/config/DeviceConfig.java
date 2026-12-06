@@ -27,6 +27,7 @@ public class DeviceConfig {
     public Integer localPoll = 60;
     public Boolean consumption = false;
     public Boolean local = true;
+    public Boolean retryUnconfirmedRelayCommands = false;
     public Integer buttonResetTimeout = 500;
 
     @Override

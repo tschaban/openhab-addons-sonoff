@@ -29,6 +29,11 @@ public class SonoffCommandMessage {
     private String deviceid = "";
     private Long sequence = 0L;
     private Boolean lanSupported = false;
+    private boolean relayVerification;
+    private boolean relayRetry;
+    private boolean lanPoll;
+    private volatile boolean cancelled;
+    private long queueGeneration;
 
     // Api device message
     public SonoffCommandMessage(String deviceid) {
@@ -75,6 +80,49 @@ public class SonoffCommandMessage {
 
     public Boolean getLanSupported() {
         return this.lanSupported;
+    }
+
+    public SonoffCommandMessage withLanPoll() {
+        lanPoll = true;
+        return this;
+    }
+
+    public boolean isLanPoll() {
+        return lanPoll;
+    }
+
+    public SonoffCommandMessage withRelayVerification() {
+        relayVerification = true;
+        return this;
+    }
+
+    public boolean isRelayVerification() {
+        return relayVerification;
+    }
+
+    public SonoffCommandMessage withRelayRetry() {
+        relayRetry = true;
+        return this;
+    }
+
+    public boolean isRelayRetry() {
+        return relayRetry;
+    }
+
+    void setQueueGeneration(long generation) {
+        queueGeneration = generation;
+    }
+
+    long getQueueGeneration() {
+        return queueGeneration;
+    }
+
+    void cancel() {
+        cancelled = true;
+    }
+
+    boolean isCancelled() {
+        return cancelled;
     }
 
     public @Nullable AbstractCommand<?> getParams() {

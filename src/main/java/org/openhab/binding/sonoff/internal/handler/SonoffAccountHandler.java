@@ -16,8 +16,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import javax.jmdns.ServiceEvent;
 
@@ -59,6 +62,10 @@ public class SonoffAccountHandler extends BaseBridgeHandler
         implements SonoffConnectionManagerListener, SonoffCommunicationManagerListener {
 
     private final Logger logger = LoggerFactory.getLogger(SonoffAccountHandler.class);
+    private final AtomicLong accountLifecycle = new AtomicLong();
+    private volatile boolean disposed = true;
+    private final ConcurrentLinkedQueue<Runnable> lifecycleEvents = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean lifecycleDraining = new AtomicBoolean();
     private final Gson gson;
     private final SonoffCommunicationManager commandManager;
     private final SonoffConnectionManager connectionManager;
@@ -79,8 +86,8 @@ public class SonoffAccountHandler extends BaseBridgeHandler
     public SonoffAccountHandler(Bridge thing, WebSocketClient webSocketClient, HttpClient httpClient) {
         super(thing);
         this.gson = new Gson();
-        this.commandManager = new SonoffCommunicationManager(this, gson);
-        this.connectionManager = new SonoffConnectionManager(webSocketClient, httpClient, this);
+        this.commandManager = new SonoffCommunicationManager(this, gson, scheduler);
+        this.connectionManager = new SonoffConnectionManager(webSocketClient, httpClient, this, scheduler);
     }
 
     @Override
@@ -88,8 +95,49 @@ public class SonoffAccountHandler extends BaseBridgeHandler
         return Collections.singleton(SonoffDiscoveryService.class);
     }
 
+    private void lifecycleEvent(Runnable event) {
+        lifecycleEvents.add(event);
+        if (lifecycleDraining.compareAndSet(false, true)) {
+            scheduler.execute(this::drainLifecycle);
+        }
+    }
+
+    private void drainLifecycle() {
+        try {
+            Runnable event;
+            while ((event = lifecycleEvents.poll()) != null) {
+                try {
+                    event.run();
+                } catch (RuntimeException e) {
+                    logger.warn("Sonoff account lifecycle event failed", e);
+                }
+            }
+        } finally {
+            lifecycleDraining.set(false);
+            if (!lifecycleEvents.isEmpty() && lifecycleDraining.compareAndSet(false, true)) {
+                scheduler.execute(this::drainLifecycle);
+            }
+        }
+    }
+
     @Override
     public void initialize() {
+        disposed = false;
+        long generation = accountLifecycle.incrementAndGet();
+        lifecycleEvent(() -> commandManager.afterRetirement(() -> lifecycleEvent(() -> {
+            if (!disposed && accountLifecycle.get() == generation) {
+                initializeGeneration();
+            }
+        }), error -> lifecycleEvent(() -> {
+            if (!disposed && accountLifecycle.get() == generation) {
+                logger.warn("Could not retire the previous Sonoff connection", error);
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                        "Previous connection could not be closed; reinitialize to retry");
+            }
+        })));
+    }
+
+    private void initializeGeneration() {
         logger.debug("Initialising Sonoff Account: {}", this.thing.getUID());
 
         AccountConfig config = this.getConfigAs(AccountConfig.class);
@@ -110,6 +158,13 @@ public class SonoffAccountHandler extends BaseBridgeHandler
 
     @Override
     public void dispose() {
+        disposed = true;
+        accountLifecycle.incrementAndGet();
+        commandManager.stopRunning();
+        lifecycleEvent(this::disposeResources);
+    }
+
+    private void disposeResources() {
         logger.debug("Sonoff - Running dispose()");
         final ScheduledFuture<?> activateTask = this.activateTask;
         if (activateTask != null) {
@@ -132,8 +187,7 @@ public class SonoffAccountHandler extends BaseBridgeHandler
             queueTask.cancel(true);
             this.queueTask = null;
         }
-        commandManager.stop();
-        connectionManager.stop();
+        commandManager.stopAsync(connectionManager::stopAsync);
     }
 
     /**
@@ -183,39 +237,43 @@ public class SonoffAccountHandler extends BaseBridgeHandler
     }
 
     // Updates the account status
-    private synchronized void updateStatus() {
-        ThingStatus status = ThingStatus.ONLINE;
-        String detail = null;
-        if ((mode.equals("local") && !lanConnected) || (mode.equals("cloud") && !cloudConnected)
-                || (mode.equals("mixed") && (!lanConnected || !cloudConnected))) {
-            status = ThingStatus.OFFLINE;
+    private void updateStatus() {
+        if (disposed) {
+            return;
+        }
+        boolean online = switch (mode) {
+            case "local" -> lanConnected;
+            case "cloud" -> cloudConnected;
+            case "mixed" -> lanConnected || cloudConnected;
+            default -> false;
+        };
+        if (!online) {
             commandManager.stopRunning();
-            logger.warn("Account bridge going OFFLINE - Mode: {}, LAN: {}, Cloud: {}", mode,
-                    lanConnected ? "UP" : "DOWN", cloudConnected ? "UP" : "DOWN");
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                    "No connection available for the configured mode");
+            return;
         }
-
-        if (mode.equals("mixed") && lanConnected && !cloudConnected) {
-            detail = "Connected via LAN only";
-            logger.info("Account bridge ONLINE via LAN only (Cloud unavailable)");
-        } else if (mode.equals("mixed") && !lanConnected && cloudConnected) {
-            detail = "Connected via Cloud only";
-            logger.info("Account bridge ONLINE via Cloud only (LAN unavailable)");
-        } else if (status == ThingStatus.ONLINE && lanConnected && cloudConnected) {
-            logger.info("Account bridge ONLINE - Full connectivity (LAN + Cloud)");
-        }
-
-        if (detail != null) {
-            commandManager.startRunning();
-            updateStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE, detail);
-
+        commandManager.startRunning();
+        if (mode.equals("mixed") && !cloudConnected) {
+            updateStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE, "Connected via LAN only");
+        } else if (mode.equals("mixed") && !lanConnected) {
+            updateStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE, "Connected via Cloud only");
         } else {
-            commandManager.startRunning();
-            updateStatus(status);
+            updateStatus(ThingStatus.ONLINE);
         }
     }
 
     @Override
     public void isConnected(Boolean lanConnected, Boolean cloudConnected) {
+        long generation = accountLifecycle.get();
+        lifecycleEvent(() -> {
+            if (!disposed && accountLifecycle.get() == generation) {
+                updateConnections(lanConnected, cloudConnected);
+            }
+        });
+    }
+
+    private void updateConnections(Boolean lanConnected, Boolean cloudConnected) {
         boolean lanChanged = !this.lanConnected.equals(lanConnected);
         boolean cloudChanged = !this.cloudConnected.equals(cloudConnected);
 
@@ -275,6 +333,11 @@ public class SonoffAccountHandler extends BaseBridgeHandler
     @Override
     public void sendWebsocketMessage(String params) {
         connectionManager.sendWebsocketMessage(params);
+    }
+
+    @Override
+    public java.util.function.Consumer<String> captureWebsocketSender() {
+        return connectionManager.captureWebsocketSender();
     }
 
     /**

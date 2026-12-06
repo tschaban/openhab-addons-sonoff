@@ -22,4 +22,11 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public interface SonoffDeviceListener {
     void updateDevice(SonoffDeviceState newDevice);
+
+    default void updateRelayVerification(int outlet, String status) {
+    }
+
+    default void updateVerifiedRelay(SonoffDeviceState newDevice, int outlet) {
+        updateDevice(newDevice);
+    }
 }

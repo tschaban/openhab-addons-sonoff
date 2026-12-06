@@ -13,6 +13,10 @@
 package org.openhab.binding.sonoff.internal.connection;
 
 import java.net.URI;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -50,12 +54,51 @@ public class SonoffWebSocketConnection {
     private String at = "";
     private String appId = "";
 
-    private @Nullable Session session;
+    private volatile @Nullable Session session;
+    private long connectionGeneration;
+    private final Executor eventExecutor;
+    private final ConcurrentLinkedQueue<Runnable> events = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean draining = new AtomicBoolean();
 
     public SonoffWebSocketConnection(SonoffWebSocketConnectionListener listener, WebSocketClient websocketClient) {
+        this(listener, websocketClient, Runnable::run);
+    }
+
+    public SonoffWebSocketConnection(SonoffWebSocketConnectionListener listener, WebSocketClient websocketClient,
+            Executor eventExecutor) {
+        this.eventExecutor = eventExecutor;
         this.websocketClient = websocketClient;
         this.listener = listener;
         this.gson = new Gson();
+    }
+
+    public void executeEvent(Runnable action) {
+        event(action);
+    }
+
+    private void event(Runnable action) {
+        events.add(action);
+        if (draining.compareAndSet(false, true)) {
+            eventExecutor.execute(this::drain);
+        }
+    }
+
+    private void drain() {
+        try {
+            Runnable action;
+            while ((action = events.poll()) != null) {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    logger.warn("WebSocket lifecycle event failed", e);
+                }
+            }
+        } finally {
+            draining.set(false);
+            if (!events.isEmpty() && draining.compareAndSet(false, true)) {
+                eventExecutor.execute(this::drain);
+            }
+        }
     }
 
     public void setUrl(String url) {
@@ -83,7 +126,11 @@ public class SonoffWebSocketConnection {
         if (!url.equals("")) {
             try {
                 URI uri = new URI(url);
-                websocketClient.connect(this, uri);
+                final long generation;
+                synchronized (this) {
+                    generation = ++connectionGeneration;
+                }
+                websocketClient.connect(new SessionEndpoint(generation), uri);
             } catch (Exception e) {
                 logger.error("Websocket Login Exception:{}, {}", e.getMessage(), e.getStackTrace());
                 listener.websocketConnected(false);
@@ -99,31 +146,121 @@ public class SonoffWebSocketConnection {
     }
 
     public void stop() {
-        logger.debug("Stopping websocket client");
-        final Session session = this.session;
-        if (session != null) {
-            session.close();
+        stopAsync(error -> {
+        });
+    }
+
+    public void stopAsync(Consumer<@Nullable Throwable> complete) {
+        synchronized (this) {
+            connectionGeneration++;
         }
+        event(() -> {
+            try {
+                Session oldSession = this.session;
+                if (oldSession != null) {
+                    oldSession.close();
+                }
+                this.session = null;
+                complete.accept(null);
+            } catch (Throwable error) {
+                complete.accept(error);
+            }
+        });
     }
 
     public void sendMessage(String message) {
-        logger.debug("Websocket Sending Message:{}", message);
+        logger.debug("Sending websocket message");
         Session session = this.session;
         if (session != null) {
             session.sendText(message, Callback.NOOP);
         } else {
-            logger.error("WebSocket couldn't send the message {} as the session was null", message);
+            logger.error("WebSocket couldn't send the message as the session was null");
         }
+    }
+
+    @WebSocket
+    public final class SessionEndpoint {
+        private final long generation;
+
+        SessionEndpoint(long generation) {
+            this.generation = generation;
+        }
+
+        @OnWebSocketOpen
+        public void onOpen(Session opened) {
+            event(() -> {
+                boolean accepted;
+                synchronized (SonoffWebSocketConnection.this) {
+                    accepted = generation == connectionGeneration;
+                    if (accepted) {
+                        session = opened;
+                    }
+                }
+                if (accepted) {
+                    listener.websocketConnected(true);
+                } else {
+                    opened.close();
+                }
+            });
+        }
+
+        @OnWebSocketMessage
+        public void onMessage(Session source, String message) {
+            event(() -> {
+                if (isCurrentGeneration(generation)) {
+                    onSessionMessage(source, message);
+                }
+            });
+        }
+
+        @OnWebSocketClose
+        public void onClose(Session source, int statusCode, String reason) {
+            event(() -> {
+                if (isCurrentGeneration(generation)) {
+                    onSessionClose(source, statusCode, reason);
+                }
+            });
+        }
+
+        @OnWebSocketError
+        public void onError(Session source, Throwable cause) {
+            event(() -> {
+                if (isCurrentGeneration(generation)) {
+                    onSessionError(source, cause);
+                }
+            });
+        }
+    }
+
+    private synchronized boolean isCurrentGeneration(long generation) {
+        return generation == connectionGeneration;
+    }
+
+    public Consumer<String> captureSender() {
+        final Session captured = this.session;
+        return payload -> {
+            if (captured != null && captured == this.session) {
+                captured.sendText(payload, Callback.NOOP);
+            }
+        };
     }
 
     @OnWebSocketOpen
     public void onConnect(Session session) {
-        this.session = session;
+        synchronized (this) {
+            this.session = session;
+        }
         logger.debug("WebSocket Socket successfully connected to {}", session.getRemoteSocketAddress());
         listener.websocketConnected(true);
     }
 
     @OnWebSocketMessage
+    public void onSessionMessage(Session source, String message) {
+        if (source == session) {
+            onMessage(message);
+        }
+    }
+
     public void onMessage(String message) {
         if (message.contains("pong")) {
             logger.debug("Pong Response received");
@@ -131,7 +268,7 @@ public class SonoffWebSocketConnection {
         }
 
         if (message.contains("hbInterval")) {
-            logger.debug("Login Response Received: {}", message);
+            logger.debug("WebSocket login response received");
             JsonObject object = gson.fromJson(message, JsonObject.class);
             int errorCode = object.get("error").getAsNumber().intValue();
             if (errorCode == 0) {
@@ -142,30 +279,48 @@ public class SonoffWebSocketConnection {
             }
             return;
         } else {
-            logger.debug("WebSocket message received {}", message);
+            logger.debug("WebSocket message received");
             listener.websocketMessage(message);
         }
     }
 
     @OnWebSocketClose
-    public void onClose(int statusCode, String reason) {
-        if (statusCode == 1000) {
-            logger.debug("Websocket Sucessfully closed");
-        } else {
-            logger.error("Websocket Closed, Status Code: {}, Reason:{}", statusCode, reason);
+    public void onSessionClose(Session source, int statusCode, String reason) {
+        synchronized (this) {
+            if (source != session) {
+                return;
+            }
+            session = null;
         }
+        logClose(statusCode, reason);
         listener.websocketConnected(false);
-        this.session = null;
+    }
+
+    public void onClose(int statusCode, String reason) {
+        Session current = session;
+        if (current != null) {
+            onSessionClose(current, statusCode, reason);
+        }
+    }
+
+    private void logClose(int statusCode, String reason) {
+        if (statusCode == 1000) {
+            logger.debug("Websocket successfully closed");
+        } else {
+            logger.debug("Websocket closed, status code: {}, reason: {}", statusCode, reason);
+        }
     }
 
     @OnWebSocketError
+    public void onSessionError(Session source, Throwable cause) {
+        logger.debug("Websocket error", cause);
+        onSessionClose(source, 0, "WebSocket error");
+    }
+
     public void onError(Throwable cause) {
-        String reason = cause.getMessage();
-        logger.error("Websocket Error: {}", reason);
-        if (reason != null) {
-            onClose(0, reason);
-        } else {
-            onClose(0, "");
+        Session current = session;
+        if (current != null) {
+            onSessionError(current, cause);
         }
     }
 }

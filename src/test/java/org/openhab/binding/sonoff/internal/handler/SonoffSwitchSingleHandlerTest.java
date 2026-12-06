@@ -33,6 +33,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -189,6 +190,7 @@ class SonoffSwitchSingleHandlerTest {
 
         // Setup mock thing
         lenient().when(mockThing.getUID()).thenReturn(thingUID);
+        lenient().when(mockThing.getThingTypeUID()).thenReturn(new org.openhab.core.thing.ThingTypeUID("sonoff", "1"));
         lenient().when(mockThing.getConfiguration()).thenReturn(configuration);
         lenient().when(mockThing.getBridgeUID()).thenReturn(bridgeUID);
 
@@ -246,6 +248,7 @@ class SonoffSwitchSingleHandlerTest {
         // Setup
         when(mockAccount.getMode()).thenReturn("local");
         handler.setIsLocalIn(true);
+        handler.setIsLocalOut(true);
 
         // Execute
         handler.testStartTasks();
@@ -261,6 +264,7 @@ class SonoffSwitchSingleHandlerTest {
         when(mockAccount.getMode()).thenReturn("mixed");
         handler.setCloudState(false); // Cloud unavailable
         handler.setIsLocalIn(true);
+        handler.setIsLocalOut(true);
 
         // Execute
         handler.testStartTasks();
@@ -270,19 +274,28 @@ class SonoffSwitchSingleHandlerTest {
     }
 
     @Test
-    @DisplayName("Should not start tasks in mixed mode when cloud is available")
+    @DisplayName("Mixed-mode polling follows cloud availability without rescheduling")
     void testNoTasksInMixedModeWithCloud() {
         // Setup
         when(mockAccount.getMode()).thenReturn("mixed");
         handler.setCloudState(true); // Cloud available
         handler.setIsLocalIn(true);
+        handler.setIsLocalOut(true);
 
         // Execute
         handler.testStartTasks();
 
-        // Verify no tasks scheduled
-        verify(mockScheduler, never()).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(),
-                any(TimeUnit.class));
+        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
+        verify(mockScheduler).scheduleWithFixedDelay(poll.capture(), eq(10L), eq(60L), eq(TimeUnit.SECONDS));
+        poll.getValue().run();
+        verify(mockAccount, never()).queueMessage(any(SonoffCommandMessage.class));
+        handler.setCloudState(false);
+        poll.getValue().run();
+        verify(mockAccount).queueMessage(
+                argThat(message -> message.isLanPoll() && message.getDeviceid().equals("test-device-id")));
+        handler.setCloudState(true);
+        poll.getValue().run();
+        verify(mockAccount, times(1)).queueMessage(any(SonoffCommandMessage.class));
     }
 
     @Test
@@ -302,6 +315,7 @@ class SonoffSwitchSingleHandlerTest {
         handler.setTestAccount(mockAccount);
         handler.setDeviceId("test-device-id");
         handler.setIsLocalIn(true);
+        handler.setIsLocalOut(true);
         handler.setCloudState(false);
 
         when(mockAccount.getMode()).thenReturn("local");
@@ -320,6 +334,7 @@ class SonoffSwitchSingleHandlerTest {
         // Setup
         when(mockAccount.getMode()).thenReturn("local");
         handler.setIsLocalIn(false); // Device doesn't support local in
+        handler.setIsLocalOut(true);
         handler.setCloudState(false);
         handler.setLocalState(true);
 
@@ -332,11 +347,23 @@ class SonoffSwitchSingleHandlerTest {
     }
 
     @Test
+    @DisplayName("Do not poll a receive-only local device")
+    void testNoPollingForLocalReceiveOnly() {
+        handler.setIsLocalIn(true);
+        handler.setIsLocalOut(false);
+        handler.setCloudState(false);
+        handler.testStartTasks();
+        verify(mockScheduler, never()).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(),
+                any(TimeUnit.class));
+    }
+
+    @Test
     @DisplayName("Should cancel scheduled tasks")
     void testCancelTasks() {
         // Setup - start tasks first
         when(mockAccount.getMode()).thenReturn("local");
         handler.setIsLocalIn(true);
+        handler.setIsLocalOut(true);
         handler.testStartTasks();
 
         // Execute - cancel tasks
@@ -358,6 +385,31 @@ class SonoffSwitchSingleHandlerTest {
 
         // Verify command was queued
         verify(mockAccount, atLeastOnce()).queueMessage(any());
+    }
+
+    @Test
+    void expandedSingleRelayTypesVerifyButDoNotRetryAutomatically() {
+        Map<String, Object> config = new HashMap<>();
+        config.put("retryUnconfirmedRelayCommands", true);
+        when(mockThing.getConfiguration()).thenReturn(new Configuration(config));
+        for (String id : new String[] { "14", "27", "81", "107", "160", "209" }) {
+            when(mockThing.getThingTypeUID()).thenReturn(new org.openhab.core.thing.ThingTypeUID("sonoff", id));
+            clearInvocations(mockAccount);
+            handler.handleCommand(new ChannelUID(thingUID, "switch"), OnOffType.ON);
+            ArgumentCaptor<SonoffCommandMessage> sent = ArgumentCaptor.forClass(SonoffCommandMessage.class);
+            verify(mockAccount).queueMessage(sent.capture());
+            assertTrue(sent.getValue().isRelayVerification(), id);
+            assertFalse(sent.getValue().isRelayRetry(), id);
+        }
+    }
+
+    @Test
+    void unknownSingleTypeDoesNotEnableRelayVerification() {
+        when(mockThing.getThingTypeUID()).thenReturn(new org.openhab.core.thing.ThingTypeUID("sonoff", "999"));
+        handler.handleCommand(new ChannelUID(thingUID, "switch"), OnOffType.ON);
+        ArgumentCaptor<SonoffCommandMessage> sent = ArgumentCaptor.forClass(SonoffCommandMessage.class);
+        verify(mockAccount).queueMessage(sent.capture());
+        assertFalse(sent.getValue().isRelayVerification());
     }
 
     @Test
@@ -519,6 +571,7 @@ class SonoffSwitchSingleHandlerTest {
         handler.setTestAccount(mockAccount);
         handler.setDeviceId("test-device-id");
         handler.setIsLocalIn(true);
+        handler.setIsLocalOut(true);
         handler.setCloudState(false);
 
         when(mockAccount.getMode()).thenReturn("local");

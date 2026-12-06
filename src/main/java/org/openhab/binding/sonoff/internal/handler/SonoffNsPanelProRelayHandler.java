@@ -15,6 +15,7 @@ package org.openhab.binding.sonoff.internal.handler;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage;
 import org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -66,9 +67,28 @@ public class SonoffNsPanelProRelayHandler extends SonoffNsPanelProHandler {
                 return;
         }
         if (message != null) {
+            if (command instanceof OnOffType) {
+                message.withRelayVerification();
+            }
             queueMessage(message);
         } else {
             logger.debug("Unable to send command as was null for device {}", getDeviceid());
+        }
+    }
+
+    @Override
+    public void updateRelayVerification(int outlet, String status) {
+        if (outlet == 0 || outlet == 1) {
+            updateState("commandStatus" + outlet, new StringType(status));
+        }
+    }
+
+    @Override
+    public void updateVerifiedRelay(SonoffDeviceState state, int outlet) {
+        if (outlet == 0) {
+            updateState("switch0", state.getParameters().getSwitch0());
+        } else if (outlet == 1) {
+            updateState("switch1", state.getParameters().getSwitch1());
         }
     }
 

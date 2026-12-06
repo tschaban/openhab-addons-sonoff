@@ -25,6 +25,7 @@ public class WebsocketRequest {
     // = "userOnline";
     private final String at;
     private final String apikey;
+    private final String selfApikey;
     private final String appid;
     private final String nonce;
     private final Long ts;
@@ -39,6 +40,7 @@ public class WebsocketRequest {
     public WebsocketRequest(String appId, String apikey, String at) {
         this.action = "userOnline";
         this.apikey = apikey;
+        this.selfApikey = null;
         // this.sequence = sequence;
         this.at = at;
         this.deviceid = null;
@@ -53,8 +55,13 @@ public class WebsocketRequest {
 
     // This is for updates
     public WebsocketRequest(Long sequence, String apikey, String deviceid, JsonObject params) {
+        this(sequence, apikey, apikey, deviceid, params);
+    }
+
+    public WebsocketRequest(Long sequence, String apikey, String selfApikey, String deviceid, JsonObject params) {
         this.action = "update";
         this.apikey = apikey;
+        this.selfApikey = selfApikey;
         this.sequence = sequence;
         this.at = null;
         this.deviceid = deviceid;

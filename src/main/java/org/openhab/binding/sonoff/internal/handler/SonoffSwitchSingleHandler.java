@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.sonoff.internal.handler;
 
+import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -21,6 +22,7 @@ import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage;
 import org.openhab.binding.sonoff.internal.config.DeviceConfig;
 import org.openhab.binding.sonoff.internal.dto.commands.SLed;
 import org.openhab.binding.sonoff.internal.dto.commands.SingleSwitch;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -45,29 +47,24 @@ public class SonoffSwitchSingleHandler extends SonoffBaseDeviceHandler {
     }
 
     public void startTasks() {
-        if (isLocalIn) {
-            if (account != null) {
-                DeviceConfig config = this.getConfigAs(DeviceConfig.class);
-                SonoffAccountHandler account = this.account;
-                if (account != null) {
-                    String mode = account.getMode();
-                    Integer localPoll = config.localPoll;
-                    Boolean local = config.local;
-                    // Task to poll the lan if we are in local only mode or internet access is blocked (POW / POWR2)
-                    Runnable localPollData = () -> {
-                        queueMessage(new SonoffCommandMessage("switch", this.deviceid, isLocalOut ? true : false,
-                                new SingleSwitch()));
-                    };
-                    if ((mode.equals("local") || (this.cloud.equals(false) && mode.equals("mixed")))) {
-                        if (local.equals(true)) {
-                            logger.debug("Starting local task for {}", config.deviceid);
-                            localTask = scheduler.scheduleWithFixedDelay(localPollData, 10, localPoll,
-                                    TimeUnit.SECONDS);
-                        }
-                    }
-                }
-            }
+        SonoffAccountHandler currentAccount = this.account;
+        if (!isLocalIn || !isLocalOut || currentAccount == null || localTask != null) {
+            return;
         }
+        DeviceConfig config = this.getConfigAs(DeviceConfig.class);
+        if (!Boolean.TRUE.equals(config.local)) {
+            return;
+        }
+        Runnable localPollData = () -> {
+            if (this.account != currentAccount) {
+                return;
+            }
+            String mode = currentAccount.getMode();
+            if (mode.equals("local") || (mode.equals("mixed") && !this.cloud)) {
+                queueMessage(new SonoffCommandMessage("switch", this.deviceid, true, new SingleSwitch()).withLanPoll());
+            }
+        };
+        localTask = scheduler.scheduleWithFixedDelay(localPollData, 10, config.localPoll, TimeUnit.SECONDS);
     }
 
     public void cancelTasks() {
@@ -90,6 +87,15 @@ public class SonoffSwitchSingleHandler extends SonoffBaseDeviceHandler {
                     singleSwitch.setSwitch(command.toString().toLowerCase());
                     message = new SonoffCommandMessage("switch", this.deviceid, isLocalOut ? true : false,
                             singleSwitch);
+                    String thingType = getThing().getThingTypeUID().getId();
+                    if (command instanceof OnOffType
+                            && Set.of("1", "6", "14", "27", "81", "107", "160", "209").contains(thingType)) {
+                        message.withRelayVerification();
+                        if (("1".equals(thingType) || "6".equals(thingType))
+                                && Boolean.TRUE.equals(getConfigAs(DeviceConfig.class).retryUnconfirmedRelayCommands)) {
+                            message.withRelayRetry();
+                        }
+                    }
                     break;
                 case "sled":
                     SLed sled = new SLed();
@@ -103,6 +109,16 @@ public class SonoffSwitchSingleHandler extends SonoffBaseDeviceHandler {
                 logger.debug("Unable to send command as was null for device {}", this.deviceid);
             }
         }
+    }
+
+    @Override
+    public void updateRelayVerification(int outlet, String status) {
+        updateState("commandStatus", new StringType(status));
+    }
+
+    @Override
+    public void updateVerifiedRelay(SonoffDeviceState newDevice, int outlet) {
+        updateState("switch", newDevice.getParameters().getSwitch0());
     }
 
     @Override

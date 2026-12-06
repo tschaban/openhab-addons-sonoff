@@ -50,8 +50,11 @@ public class SonoffCommandMessageUtilities {
         return randomString(8);
     }
 
+    private static long lastSequence;
+
     public static synchronized Long getSequence() {
-        return new Date().getTime();
+        lastSequence = Math.max(new Date().getTime(), lastSequence + 1);
+        return lastSequence;
     }
 
     public static synchronized Long getTs() {

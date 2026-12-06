@@ -149,6 +149,7 @@ The Sonoff binding allows control and monitoring of eWeLink-based devices using 
 - **Initial Discovery:** Run after account setup to create device cache
 - **Automatic Discovery:** All devices support automatic discovery
 - **Sub-devices:** For RF Bridge or Zigbee bridge sensors, add the main device first, then run discovery again
+- **Multiple homes:** The binding requests the account's eWeLink homes and combines their device lists. If the home list is unavailable or empty, it falls back to the active home. If a home or page cannot be retrieved, discovery may be incomplete; available results are retained and a warning is logged. Check the log and retry discovery when the cloud connection is working.
 
 ## 🌍 Local vs Cloud Operation
 
@@ -163,6 +164,30 @@ The Sonoff binding allows control and monitoring of eWeLink-based devices using 
 - **Local Supported:** Most switches, POW devices, RF Bridge
 - **Cloud Only:** Zigbee Bridge, GSM sockets, some sensors
 - **Mixed Mode:** Automatically uses local when available, falls back to cloud
+
+### Cloud Relay Command Verification
+
+For the Thing types listed below, the binding queries the cloud after an accepted cloud ON/OFF command and updates the commanded relay channel from the reported state. For a multi-channel switch, only the commanded outlet is updated. A cloud receipt confirms acceptance of the request; it does not by itself confirm that the relay changed. LAN commands and other Thing types are not covered by this read-back. Type 278 has been tested with a physical device; the other types require physical validation of verification across devices and firmware.
+
+- `commandStatus`: types 1, 5, 6, 14, 15, 27, 32, 81, 107, 138, 160, 181, 190, 209, 276, and 7010.
+- `commandStatus0`: types 77, 78, 264, and 268.
+- `commandStatus0` and `commandStatus1`: types 2, 7, 29, 82, 126, 161, 210, 275, 278, 7029, and 7040.
+- `commandStatus0` through `commandStatus2`: types 3, 8, 30, 83, 162, and 211.
+- `commandStatus0` through `commandStatus3`: types 4, 9, 31, 84, and 212.
+
+The Thing setting **Retry Unconfirmed Relay Commands** (`retryUnconfirmedRelayCommands`) for types 1, 4, and 6 is disabled by default. When enabled, the binding can retry an unconfirmed command up to three attempts. Enable it only when repeating an ON/OFF command is safe for the device and its configuration, including inching and interlock settings. The other types listed above do not retry these commands. A failed, missing, or timed-out query is logged and cannot confirm the command; a cloud-reported state also does not independently prove physical actuation. Commands that time out may still execute later.
+
+Link a String Item to the relevant status channel above to use the latest command status in rules or notifications. Numbered channels correspond to zero-based switch outlet numbers. Failed commands and query problems are logged at WARN; successful verification is logged at DEBUG.
+
+- `PENDING`: The command is being processed or checked.
+- `VERIFIED`: A cloud query reported the requested relay state.
+- `FAILED`: The command was rejected or the device reported a different state after the available attempts.
+- `UNVERIFIED`: The binding could not establish the result, for example because a receipt or query timed out, or the query lacked usable state.
+- `NOT_VERIFIED`: The command completed without a cloud read-back, such as a successful LAN command.
+
+These statuses describe the latest command, not continuous monitoring of the relay. They do not prove physical actuation, and a delayed command or a later external change can alter the state after verification.
+
+openHAB autoupdate can optimistically change an Item before the read-back arrives. Consider disabling autoupdate for Items where the displayed state must come from the device, and account for an unavailable or delayed cloud response in automation rules. Verification and retry do not provide a guarantee of delivery.
 
 ### POW/POWR2 Special Configuration
 

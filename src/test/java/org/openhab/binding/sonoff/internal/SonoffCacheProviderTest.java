@@ -289,6 +289,23 @@ class SonoffCacheProviderTest {
     }
 
     @Test
+    void ownerKeyIsPreservedAcrossPartialUpdatesWithoutExposingItAsAProperty() {
+        JsonObject device = new Gson().fromJson(createValidDeviceJson("device1", "Device 1"), JsonObject.class);
+        device.addProperty("apikey", "owner-key");
+        SonoffDeviceState state = new SonoffDeviceState(device);
+        assertEquals("owner-key", state.getOwnerApiKey());
+        assertFalse(state.getProperties().containsValue("owner-key"));
+
+        JsonObject partial = new JsonObject();
+        partial.add("params", new JsonObject());
+        state.updateState(partial);
+        assertEquals("owner-key", state.getOwnerApiKey());
+        partial.addProperty("apikey", "new-owner-key");
+        state.updateState(partial);
+        assertEquals("new-owner-key", state.getOwnerApiKey());
+    }
+
+    @Test
     @DisplayName("Should handle null JSON when getting states")
     void testGetStatesWithNullJson() throws IOException {
         // Setup

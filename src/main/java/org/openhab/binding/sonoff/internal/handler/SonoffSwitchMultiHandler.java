@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.sonoff.internal.handler;
 
+import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -21,6 +22,7 @@ import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage;
 import org.openhab.binding.sonoff.internal.config.DeviceConfig;
 import org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch;
 import org.openhab.binding.sonoff.internal.dto.commands.SLed;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -97,6 +99,16 @@ public class SonoffSwitchMultiHandler extends SonoffBaseDeviceHandler {
                     multiSwitch.getSwitches().add(newSwitch);
                     message = new SonoffCommandMessage("switches", this.deviceid, isLocalOut ? true : false,
                             multiSwitch);
+                    if (command instanceof OnOffType && Set
+                            .of("2", "3", "4", "7", "8", "9", "29", "30", "31", "77", "78", "82", "83", "84", "126",
+                                    "161", "162", "210", "211", "212", "264", "268", "275")
+                            .contains(getThing().getThingTypeUID().getId())) {
+                        message.withRelayVerification();
+                        if ("4".equals(getThing().getThingTypeUID().getId())
+                                && Boolean.TRUE.equals(getConfigAs(DeviceConfig.class).retryUnconfirmedRelayCommands)) {
+                            message.withRelayRetry();
+                        }
+                    }
                     break;
                 case "sled":
                     SLed sled = new SLed();
@@ -108,6 +120,23 @@ public class SonoffSwitchMultiHandler extends SonoffBaseDeviceHandler {
                 queueMessage(message);
             } else {
                 logger.debug("Unable to send command as was null for device {}", this.deviceid);
+            }
+        }
+    }
+
+    @Override
+    public void updateRelayVerification(int outlet, String status) {
+        updateState("commandStatus" + outlet, new StringType(status));
+    }
+
+    @Override
+    public void updateVerifiedRelay(SonoffDeviceState newDevice, int outlet) {
+        switch (outlet) {
+            case 0 -> updateState("switch0", newDevice.getParameters().getSwitch0());
+            case 1 -> updateState("switch1", newDevice.getParameters().getSwitch1());
+            case 2 -> updateState("switch2", newDevice.getParameters().getSwitch2());
+            case 3 -> updateState("switch3", newDevice.getParameters().getSwitch3());
+            default -> {
             }
         }
     }

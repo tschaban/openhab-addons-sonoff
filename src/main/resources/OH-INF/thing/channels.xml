@@ -5,6 +5,14 @@
 	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
 
 
+	<channel-type id="commandStatus">
+		<item-type>String</item-type>
+		<label>Command Verification Status</label>
+		<description>Last relay command status: PENDING, VERIFIED, UNVERIFIED, FAILED, or NOT_VERIFIED. VERIFIED means the
+			cloud reported the requested state.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="contact">
 		<item-type>Contact</item-type>
 		<label>Contact sensor</label>

@@ -66,6 +66,12 @@
 				<label>Relay 2</label>
 				<description>Second relay switch</description>
 			</channel>
+			<channel id="commandStatus0" typeId="commandStatus">
+				<label>Relay 1 Command Status</label>
+			</channel>
+			<channel id="commandStatus1" typeId="commandStatus">
+				<label>Relay 2 Command Status</label>
+			</channel>
 			<channel id="temperature" typeId="temperature">
 				<label>Outdoor Temperature</label>
 				<description>Outdoor weather temperature from city weather service</description>
@@ -300,6 +306,7 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="sled" typeId="sled"/>
 			<channel id="rssi" typeId="rssi"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 		<config-description>
 			<parameter name="deviceid" type="text" required="true">
@@ -358,6 +365,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="sled" typeId="sled"/>
 			<channel id="rssi" typeId="rssi"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 		<properties>
 			<property name="vendor">SONOFF</property>
@@ -431,6 +440,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="sled" typeId="sled"/>
 			<channel id="rssi" typeId="rssi"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 		<properties>
 			<property name="vendor">SONOFF</property>

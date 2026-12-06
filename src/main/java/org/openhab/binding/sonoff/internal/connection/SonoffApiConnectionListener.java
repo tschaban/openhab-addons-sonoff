@@ -26,5 +26,9 @@ public interface SonoffApiConnectionListener {
 
     void apiMessage(JsonObject thingResponse);
 
+    default void apiMessage(JsonObject thingResponse, long generation) {
+        apiMessage(thingResponse);
+    }
+
     void apiConnected(Boolean connected, String apiKey, String at);
 }

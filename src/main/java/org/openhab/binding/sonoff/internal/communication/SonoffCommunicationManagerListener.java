@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.sonoff.internal.communication;
 
+import java.util.function.Consumer;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.sonoff.internal.handler.SonoffDeviceListener;
@@ -41,4 +43,8 @@ public interface SonoffCommunicationManagerListener {
     void sendApiMessage(String deviceid);
 
     void sendWebsocketMessage(String params);
+
+    default Consumer<String> captureWebsocketSender() {
+        return this::sendWebsocketMessage;
+    }
 }

@@ -12,6 +12,7 @@
 		<description>Models: S20, S26, BASIC, BASIC R2, MINI</description>
 		<channels>
 			<channel id="switch" typeId="power"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 			<channel id="localOnline" typeId="localOnline"/>
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="ipaddress" typeId="ipaddress"/>
@@ -25,6 +26,12 @@
 			<parameter name="deviceid" type="text" required="true">
 				<label>Device ID</label>
 				<description>Device ID</description>
+			</parameter>
+			<parameter name="retryUnconfirmedRelayCommands" type="boolean">
+				<label>Retry Unconfirmed Relay Commands</label>
+				<description>Retry unconfirmed cloud ON/OFF commands. Enable only when repeating commands is safe, including with
+					inching or interlock settings.</description>
+				<default>false</default>
 			</parameter>
 		</config-description>
 	</thing-type>
@@ -47,6 +54,8 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -80,6 +89,9 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -111,6 +123,18 @@
 			<channel id="switch3" typeId="power">
 				<label>Switch 4</label>
 			</channel>
+			<channel id="commandStatus0" typeId="commandStatus">
+				<label>Switch 1 Command Status</label>
+			</channel>
+			<channel id="commandStatus1" typeId="commandStatus">
+				<label>Switch 2 Command Status</label>
+			</channel>
+			<channel id="commandStatus2" typeId="commandStatus">
+				<label>Switch 3 Command Status</label>
+			</channel>
+			<channel id="commandStatus3" typeId="commandStatus">
+				<label>Switch 4 Command Status</label>
+			</channel>
 			<channel id="localOnline" typeId="localOnline"/>
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="ipaddress" typeId="ipaddress"/>
@@ -124,6 +148,12 @@
 			<parameter name="deviceid" type="text" required="true">
 				<label>Device ID</label>
 				<description>Device ID</description>
+			</parameter>
+			<parameter name="retryUnconfirmedRelayCommands" type="boolean">
+				<label>Retry Unconfirmed Relay Commands</label>
+				<description>Retry unconfirmed cloud ON/OFF commands. Enable only when repeating commands is safe, including with
+					inching or interlock settings.</description>
+				<default>false</default>
 			</parameter>
 		</config-description>
 	</thing-type>
@@ -157,6 +187,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -203,6 +234,7 @@
 		<description>Models: T11C, TX1C, G1</description>
 		<channels>
 			<channel id="switch" typeId="power"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 			<channel id="localOnline" typeId="localOnline"/>
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="ipaddress" typeId="ipaddress"/>
@@ -216,6 +248,12 @@
 			<parameter name="deviceid" type="text" required="true">
 				<label>Device ID</label>
 				<description>Device ID</description>
+			</parameter>
+			<parameter name="retryUnconfirmedRelayCommands" type="boolean">
+				<label>Retry Unconfirmed Relay Commands</label>
+				<description>Retry unconfirmed cloud ON/OFF commands. Enable only when repeating commands is safe, including with
+					inching or interlock settings.</description>
+				<default>false</default>
 			</parameter>
 		</config-description>
 	</thing-type>
@@ -238,6 +276,8 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -271,6 +311,9 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -307,6 +350,10 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
+			<channel id="commandStatus3" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -330,6 +377,7 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -358,6 +406,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -386,6 +435,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -432,6 +482,7 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -460,6 +511,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -491,6 +544,9 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -525,6 +581,10 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
+			<channel id="commandStatus3" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -568,6 +628,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -619,6 +680,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -657,6 +719,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -693,6 +756,7 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -721,6 +785,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -752,6 +818,9 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -786,6 +855,10 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
+			<channel id="commandStatus3" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -809,6 +882,7 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -838,6 +912,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -877,6 +953,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -907,6 +984,8 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -964,6 +1043,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -994,6 +1074,8 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1027,6 +1109,9 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1061,6 +1146,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1100,6 +1186,7 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1131,6 +1218,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1163,6 +1252,9 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1198,6 +1290,10 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
+			<channel id="commandStatus2" typeId="commandStatus"/>
+			<channel id="commandStatus3" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1218,6 +1314,7 @@
 		<channels>
 			<channel id="switch0" typeId="power"/>
 			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1274,6 +1371,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
 		</channels>
 
 		<representation-property>deviceid</representation-property>
@@ -1351,6 +1449,7 @@
 			<channel id="ipaddress" typeId="ipaddress"/>
 			<channel id="rssi" typeId="rssi"/>
 			<channel id="sled" typeId="sled"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 
 		<properties>

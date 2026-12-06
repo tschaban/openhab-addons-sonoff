@@ -12,13 +12,25 @@
  */
 package org.openhab.binding.sonoff.internal.communication;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.BlockingDeque;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import javax.jmdns.ServiceEvent;
 import javax.jmdns.ServiceInfo;
@@ -54,19 +66,312 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     private static final int QUEUE_SIZE = 100;
 
     private final Logger logger = LoggerFactory.getLogger(SonoffCommunicationManager.class);
-    // Queue Utilities
-    // Map of message retry attempts
-    private final ConcurrentMap<Long, CountDownLatch> latchMap = new ConcurrentHashMap<>();
-    // Queue of messages to send
-    private final BlockingDeque<SonoffCommandMessage> queue = new LinkedBlockingDeque<>();
-    // Map of Integers so we can count retry attempts.
-    private final ConcurrentMap<Long, Integer> retryCountMap = new ConcurrentHashMap<>();
-    // Map of our message types so we can process them correctly
+    private final String diagnosticSalt = UUID.randomUUID().toString();
+    private final BlockingDeque<SonoffCommandMessage> queue = new LinkedBlockingDeque<>(QUEUE_SIZE);
     private final ConcurrentMap<Long, String> messageTypes = new ConcurrentHashMap<>();
-    // Timeout
-    private final int timeoutForOkMessagesMs = 1000;
-    // Boolean to indicate if we are running
-    private boolean running;
+    private final ConcurrentMap<Long, Pending> pending = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Long, ScheduledFuture<?>> scheduled = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Long, Boolean> cloudSends = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, SonoffCommandMessage> latestRelayCommands = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, DeviceEvents> deviceEvents = new ConcurrentHashMap<>();
+    private final AtomicLong lifecycle = new AtomicLong();
+    private final AtomicLong taskIds = new AtomicLong();
+    private final AtomicReference<SonoffCommandMessage> legacyInFlight = new AtomicReference<>();
+    private final ScheduledExecutorService scheduler;
+    private static final long RECEIPT_TIMEOUT_MS = 1000;
+    private volatile long verificationDelayMs = 1000;
+    private volatile boolean running;
+    private final Object sendGate = new Object();
+    private int activeSubmissions;
+    private @Nullable Retirement retirement;
+
+    private static final class Retirement {
+        final Consumer<Consumer<@Nullable Throwable>> close;
+        final CompletableFuture<Void> complete = new CompletableFuture<>();
+        boolean scheduled;
+
+        Retirement(Consumer<Consumer<@Nullable Throwable>> close) {
+            this.close = close;
+        }
+    }
+
+    private boolean acquireSubmission(SonoffCommandMessage message, long generation) {
+        synchronized (sendGate) {
+            if (!isCurrent(message, generation)) {
+                return false;
+            }
+            activeSubmissions++;
+            return true;
+        }
+    }
+
+    private void releaseSubmission() {
+        synchronized (sendGate) {
+            activeSubmissions--;
+        }
+        scheduleRetirement();
+    }
+
+    private void scheduleRetirement() {
+        Retirement task;
+        synchronized (sendGate) {
+            task = retirement;
+            if (task == null || task.scheduled || activeSubmissions != 0 || running) {
+                return;
+            }
+            task.scheduled = true;
+        }
+        try {
+            scheduler.execute(() -> {
+                try {
+                    task.close.accept(error -> {
+                        if (error == null) {
+                            task.complete.complete(null);
+                        } else {
+                            task.complete.completeExceptionally(error);
+                        }
+                    });
+                } catch (Throwable e) {
+                    task.complete.completeExceptionally(e);
+                    logger.warn("Failed to close retired Sonoff connections", e);
+                }
+            });
+        } catch (RuntimeException e) {
+            task.complete.completeExceptionally(e);
+            logger.warn("Unable to schedule connection retirement", e);
+        }
+    }
+
+    public void stop(Runnable close) {
+        stopAsync(done -> {
+            close.run();
+            done.accept(null);
+        });
+    }
+
+    public void stopAsync(Consumer<Consumer<@Nullable Throwable>> close) {
+        synchronized (sendGate) {
+            if (retirement == null || retirement.complete.isDone()) {
+                retirement = new Retirement(close);
+            }
+        }
+        stop();
+        scheduleRetirement();
+    }
+
+    public void afterRetirement(Runnable action) {
+        afterRetirement(action, error -> logger.warn("Sonoff connection retirement failed", error));
+    }
+
+    public void afterRetirement(Runnable action, Consumer<Throwable> onFailure) {
+        Retirement current;
+        boolean retry = false;
+        synchronized (sendGate) {
+            current = retirement;
+            if (current != null && current.complete.isCompletedExceptionally()) {
+                current = new Retirement(current.close);
+                retirement = current;
+                retry = true;
+            }
+        }
+        if (current == null) {
+            action.run();
+            return;
+        }
+        if (retry) {
+            scheduleRetirement();
+        }
+        current.complete.whenCompleteAsync((ignored, error) -> {
+            if (error == null) {
+                action.run();
+            } else {
+                onFailure.accept(error);
+            }
+        }, scheduler);
+    }
+
+    private void submitMessage(SonoffCommandMessage message, long generation) {
+        Consumer<String> sender = listener.captureWebsocketSender();
+        if (sender == null) {
+            sender = listener::sendWebsocketMessage;
+        }
+        if (acquireSubmission(message, generation)) {
+            try {
+                sendMessage(message, sender);
+            } finally {
+                releaseSubmission();
+            }
+        }
+    }
+
+    private static final class DeviceEvent {
+        final Runnable action;
+        final @Nullable SonoffCommandMessage message;
+
+        DeviceEvent(Runnable action, @Nullable SonoffCommandMessage message) {
+            this.action = action;
+            this.message = message;
+        }
+    }
+
+    private final class DeviceEvents {
+        final String deviceid;
+        final ArrayDeque<DeviceEvent> events = new ArrayDeque<>();
+        final Map<String, SonoffCommandMessage> rejected = new HashMap<>();
+        boolean draining;
+        boolean overloaded;
+
+        DeviceEvents(String deviceid) {
+            this.deviceid = deviceid;
+        }
+
+        void drain() {
+            while (true) {
+                DeviceEvent event = null;
+                Map<String, SonoffCommandMessage> rejectedCommands = null;
+                Set<SonoffCommandMessage> discarded = new HashSet<>();
+                synchronized (deviceEvents) {
+                    if (overloaded) {
+                        overloaded = false;
+                        rejectedCommands = new HashMap<>(rejected);
+                        rejected.clear();
+                        for (DeviceEvent queued : events) {
+                            if (queued.message != null) {
+                                discarded.add(queued.message);
+                            }
+                        }
+                        events.clear();
+                    } else {
+                        event = events.poll();
+                        if (event == null) {
+                            draining = false;
+                            deviceEvents.remove(deviceid, this);
+                            return;
+                        }
+                    }
+                }
+                try {
+                    if (rejectedCommands != null) {
+                        failOverloadedDevice(deviceid, rejectedCommands, discarded);
+                    } else if (event != null) {
+                        event.action.run();
+                    }
+                } catch (RuntimeException e) {
+                    logger.warn("Device event failed", e);
+                    if (event != null && event.message != null) {
+                        event.message.cancel();
+                    }
+                    synchronized (deviceEvents) {
+                        overloaded = true;
+                        if (event != null && event.message != null) {
+                            String key = relayKey(event.message);
+                            if (key != null) {
+                                rejected.put(key, event.message);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean deviceEvent(String deviceid, Runnable event, @Nullable SonoffCommandMessage rejectedCommand) {
+        DeviceEvents dispatcher;
+        boolean accepted;
+        boolean start;
+        synchronized (deviceEvents) {
+            dispatcher = deviceEvents.computeIfAbsent(deviceid, DeviceEvents::new);
+            accepted = dispatcher.events.size() < QUEUE_SIZE;
+            if (accepted) {
+                dispatcher.events.add(new DeviceEvent(event, rejectedCommand));
+            } else {
+                dispatcher.overloaded = true;
+                if (rejectedCommand != null) {
+                    rejectedCommand.cancel();
+                    String key = relayKey(rejectedCommand);
+                    if (key != null) {
+                        dispatcher.rejected.put(key, rejectedCommand);
+                    }
+                }
+            }
+            start = !dispatcher.draining;
+            dispatcher.draining = true;
+        }
+        if (!accepted) {
+            logger.warn("Device event queue full for {}; pending operations will be marked unverified", deviceid);
+        }
+        if (start) {
+            scheduler.execute(dispatcher::drain);
+        }
+        return accepted;
+    }
+
+    private boolean deviceEvent(String deviceid, Runnable event) {
+        return deviceEvent(deviceid, event, null);
+    }
+
+    private boolean deviceEvent(SonoffCommandMessage message, Runnable event) {
+        return deviceEvent(message.getDeviceid(), event, message);
+    }
+
+    private void failOverloadedDevice(String deviceid, Map<String, SonoffCommandMessage> rejected,
+            Set<SonoffCommandMessage> discarded) {
+        discarded.forEach(SonoffCommandMessage::cancel);
+        rejected.values().forEach(SonoffCommandMessage::cancel);
+        pending.forEach((sequence, request) -> {
+            if (request.message.getDeviceid().equals(deviceid) && pending.remove(sequence, request)) {
+                request.message.cancel();
+                cloudSends.remove(sequence);
+                legacyInFlight.compareAndSet(request.message, null);
+            }
+        });
+        queue.removeIf(message -> {
+            if (message.getDeviceid().equals(deviceid)) {
+                message.cancel();
+                discarded.add(message);
+                return true;
+            }
+            return false;
+        });
+        SonoffCommandMessage active = legacyInFlight.get();
+        if (active != null && active.getDeviceid().equals(deviceid)) {
+            active.cancel();
+            legacyInFlight.compareAndSet(active, null);
+        }
+        latestRelayCommands.forEach((key, message) -> {
+            if (message.getDeviceid().equals(deviceid) && latestRelayCommands.remove(key, message)) {
+                message.cancel();
+                relayStatus(message, "UNVERIFIED");
+            }
+        });
+        Map<String, SonoffCommandMessage> unverified = new HashMap<>();
+        for (SonoffCommandMessage message : discarded) {
+            String key = relayKey(message);
+            if (key != null) {
+                unverified.put(key, message);
+            }
+        }
+        unverified.putAll(rejected);
+        unverified.values().forEach(message -> relayStatus(message, "UNVERIFIED"));
+    }
+
+    private void scheduleDevice(SonoffCommandMessage message, long delay, Runnable event) {
+        schedule(delay, () -> deviceEvent(message, event));
+    }
+
+    private static final class Pending {
+        final SonoffCommandMessage message;
+        final int attempt;
+        final long generation;
+        final boolean query;
+
+        Pending(SonoffCommandMessage message, int attempt, long generation, boolean query) {
+            this.message = message;
+            this.attempt = attempt;
+            this.generation = generation;
+            this.query = query;
+        }
+    }
 
     private final Gson gson;
     private final SonoffCommunicationManagerListener listener;
@@ -74,12 +379,14 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     private String mode = "";
     private String apiKey = "";
 
-    private Boolean lanConnected = false;
-    private Boolean cloudConnected = false;
+    private volatile Boolean lanConnected = false;
+    private volatile Boolean cloudConnected = false;
 
-    public SonoffCommunicationManager(SonoffCommunicationManagerListener listener, Gson gson) {
+    public SonoffCommunicationManager(SonoffCommunicationManagerListener listener, Gson gson,
+            ScheduledExecutorService scheduler) {
         this.gson = gson;
         this.listener = listener;
+        this.scheduler = scheduler;
     }
 
     public synchronized void start(String mode) {
@@ -90,136 +397,474 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     public synchronized void stop() {
         stopRunning();
         queue.clear();
-        retryCountMap.clear();
-        latchMap.clear();
+        scheduled.values().forEach(task -> task.cancel(false));
+        scheduled.clear();
+        pending.clear();
+        legacyInFlight.set(null);
+        cloudSends.clear();
         messageTypes.clear();
     }
 
-    public void startRunning() {
-        this.running = true;
+    public synchronized void startRunning() {
+        if (!running) {
+            synchronized (sendGate) {
+                lifecycle.incrementAndGet();
+                this.running = true;
+            }
+        }
     }
 
-    public void stopRunning() {
-        this.running = false;
+    public synchronized void stopRunning() {
+        if (running) {
+            synchronized (sendGate) {
+                this.running = false;
+                lifecycle.incrementAndGet();
+                SonoffCommandMessage queued;
+                while ((queued = queue.poll()) != null) {
+                    queued.cancel();
+                }
+                latestRelayCommands.values().forEach(SonoffCommandMessage::cancel);
+                pending.values().forEach(request -> request.message.cancel());
+                legacyInFlight.set(null);
+            }
+            scheduled.values().forEach(task -> task.cancel(false));
+            scheduled.clear();
+            pending.clear();
+            cloudSends.clear();
+            messageTypes.clear();
+            latestRelayCommands.forEach((key, message) -> deviceEvent(message, () -> {
+                if (latestRelayCommands.remove(key, message)) {
+                    relayStatus(message, "UNVERIFIED");
+                }
+            }));
+        }
     }
 
     @Override
     public void run() {
-        logger.debug("Message queue is running");
-        try {
-            // Get the first message in the queue
-            final @Nullable SonoffCommandMessage message = queue.take();
-            logger.debug("Start processing: {}. {} messages remaining in queue", message.getCommand(), queue.size());
-
+        final SonoffCommandMessage message;
+        final long generation;
+        synchronized (sendGate) {
+            if (legacyInFlight.get() != null || !running) {
+                return;
+            }
+            message = queue.poll();
+            if (message == null) {
+                return;
+            }
+            generation = message.getQueueGeneration();
+            if (generation != lifecycle.get() || message.isCancelled()) {
+                return;
+            }
+            if (!message.isRelayVerification() && !message.getCommand().equals("devices")
+                    && !message.getCommand().equals("device") && !message.getCommand().equals("consumption")
+                    && !message.getCommand().equals("uiActive")) {
+                legacyInFlight.set(message);
+            }
+        }
+        deviceEvent(message, () -> {
+            if (!isCurrent(message, generation)) {
+                legacyInFlight.compareAndSet(message, null);
+                return;
+            }
             if (message.getSequence().equals(0L)) {
                 message.setSequence();
             }
             if (message.getCommand().equals("devices") || message.getCommand().equals("device")) {
-                sendMessage(message);
-                return;
-            }
-            if (message.getCommand().equals("consumption") || message.getCommand().equals("uiActive")) {
+                submitMessage(message, generation);
+            } else if (message.getCommand().equals("consumption") || message.getCommand().equals("uiActive")) {
                 messageTypes.put(message.getSequence(), message.getCommand());
-                sendMessage(message);
+                submitMessage(message, generation);
             } else {
-                // Add our message type so we can identify it correctly when we get the response
-                messageTypes.put(message.getSequence(), message.getCommand());
-                CountDownLatch latch = new CountDownLatch(1);
-                latchMap.putIfAbsent(message.getSequence(), latch);
-                retryCountMap.putIfAbsent(message.getSequence(), Integer.valueOf(1));
-                logger.debug("Sending message: command={}, sequence={}, deviceid={}", message.getCommand(),
-                        message.getSequence(), message.getDeviceid());
-                sendMessage(message);
-                boolean unlatched = latch.await(timeoutForOkMessagesMs, TimeUnit.MILLISECONDS);
-                latchMap.remove(message.getSequence());
-                Integer newRetryCount = 0;
-                if (!unlatched) {
-                    Integer sendCount = retryCountMap.get(message.getSequence());
-                    if (sendCount != null) {
-                        if (sendCount.intValue() >= 3) {
-                            logger.warn("Unable to send transaction {}, command was {}, after {} retry attempts",
-                                    message.getSequence(), message.getCommand(), 3);
-                            return;
-                        }
-                        newRetryCount = Integer.valueOf(sendCount.intValue() + 1);
-                    }
-                    if (!running) {
-                        logger.error("Not retrying transactionId {} as we are stopping", message.getSequence());
-                        return;
+                sendAttempt(message, 1, generation);
+            }
+        });
+    }
 
-                    }
-                    logger.warn(
-                            "Message not received for transaction: {}, command was {}, retrying again. Retry count {}",
-                            message.getSequence(), message.getCommand(), newRetryCount);
-                    retryCountMap.put(message.getSequence(), newRetryCount);
+    private boolean isCurrent(SonoffCommandMessage message, long generation) {
+        String key = relayKey(message);
+        return !message.isCancelled() && running && lifecycle.get() == generation
+                && (key == null || latestRelayCommands.get(key) == message);
+    }
 
-                    addToQueue(message);
+    private synchronized void schedule(long delay, Runnable task) {
+        if (!running) {
+            return;
+        }
+        long id = taskIds.incrementAndGet();
+        ScheduledFuture<?> future = scheduler.schedule(() -> {
+            try {
+                task.run();
+            } finally {
+                synchronized (SonoffCommunicationManager.this) {
+                    scheduled.remove(id);
                 }
             }
-        } catch (InterruptedException e) {
-            if (running) {
-                logger.error("Error Running queue:{}", e.getMessage());
+        }, Math.max(1, delay), TimeUnit.MILLISECONDS);
+        scheduled.put(id, future);
+    }
+
+    private void sendAttempt(SonoffCommandMessage message, int attempt, long generation) {
+        if (!isCurrent(message, generation)) {
+            return;
+        }
+        if (message.isLanPoll()) {
+            submitMessage(message, generation);
+            finish(message);
+            return;
+        }
+        if (attempt > 1) {
+            message.setSequence();
+        }
+        Long sequence = message.getSequence();
+        Pending request = new Pending(message, attempt, generation, false);
+        pending.put(sequence, request);
+        scheduleDevice(message, RECEIPT_TIMEOUT_MS, () -> {
+            if (pending.remove(sequence, request)) {
+                cloudSends.remove(sequence);
+                commandFailed(request, "receipt timed out", true, "UNVERIFIED");
+            }
+        });
+        if (isCurrent(message, generation)) {
+            submitMessage(message, generation);
+        } else {
+            pending.remove(sequence, request);
+        }
+    }
+
+    private void commandFailed(Pending request, String reason, boolean retryable, String finalStatus) {
+        SonoffCommandMessage message = request.message;
+        if (!isCurrent(message, request.generation)) {
+            return;
+        }
+        logger.warn("Command {} for device {} was not confirmed: {} (attempt {})", message.getCommand(),
+                message.getDeviceid(), reason, request.attempt);
+        boolean retry = message.isRelayVerification() ? message.isRelayRetry() : true;
+        if (retryable && retry && request.attempt < 3) {
+            scheduleDevice(message, RECEIPT_TIMEOUT_MS * request.attempt,
+                    () -> sendAttempt(message, request.attempt + 1, request.generation));
+        } else {
+            relayStatus(message, finalStatus);
+            finish(message);
+        }
+    }
+
+    private void relayStatus(SonoffCommandMessage message, String status) {
+        if (message.isRelayVerification()) {
+            SonoffDeviceListener deviceListener = listener.getListener(message.getDeviceid());
+            Object params = message.getParams();
+            int outlet = params instanceof MultiSwitch multi ? multi.getSwitches().get(0).getOutlet() : 0;
+            if (deviceListener != null) {
+                deviceListener.updateRelayVerification(outlet, status);
             }
         }
+    }
+
+    private void finish(SonoffCommandMessage message) {
+        legacyInFlight.compareAndSet(message, null);
+        String key = relayKey(message);
+        if (key != null) {
+            latestRelayCommands.remove(key, message);
+        }
+    }
+
+    private void receipt(Long sequence, JsonObject response, boolean cloud) {
+        Pending request = pending.remove(sequence);
+        cloudSends.remove(sequence);
+        if (request == null || !isCurrent(request.message, request.generation)) {
+            return;
+        }
+        if (request.query) {
+            handleQuery(request, response);
+        } else if (!isSuccess(response)) {
+            JsonElement error = response.get("error");
+            String status = error == null || error.isJsonNull() || !error.isJsonPrimitive() ? "UNVERIFIED" : "FAILED";
+            commandFailed(request, "receipt was rejected or malformed", false, status);
+        } else if (cloud && request.message.isRelayVerification() && relayKey(request.message) != null) {
+            scheduleDevice(request.message, verificationDelayMs, () -> queryState(request));
+        } else {
+            relayStatus(request.message, "NOT_VERIFIED");
+            finish(request.message);
+        }
+    }
+
+    private @Nullable String relayKey(SonoffCommandMessage message) {
+        if (!message.isRelayVerification()) {
+            return null;
+        }
+        Object params = message.getParams();
+        if (params instanceof SingleSwitch) {
+            return message.getDeviceid() + ":switch";
+        }
+        if (params instanceof MultiSwitch multi && multi.getSwitches().size() == 1) {
+            return message.getDeviceid() + ":" + multi.getSwitches().get(0).getOutlet();
+        }
+        return null;
+    }
+
+    private static boolean isSuccess(JsonObject response) {
+        JsonElement error = response.get("error");
+        return error != null && error.isJsonPrimitive() && "0".equals(error.getAsString());
+    }
+
+    private void queryState(Pending command) {
+        SonoffCommandMessage message = command.message;
+        if (!isCurrent(message, command.generation)) {
+            return;
+        }
+        if (!cloudConnected) {
+            logger.warn("Could not verify command for device {}: cloud disconnected", message.getDeviceid());
+            relayStatus(message, "UNVERIFIED");
+            finish(message);
+            return;
+        }
+        Long sequence = SonoffCommandMessageUtilities.getSequence();
+        Pending query = new Pending(message, command.attempt, command.generation, true);
+        pending.put(sequence, query);
+        scheduleDevice(message, RECEIPT_TIMEOUT_MS * 5, () -> {
+            if (pending.remove(sequence, query) && isCurrent(message, command.generation)) {
+                logger.warn("Could not verify command for device {}: query timed out", message.getDeviceid());
+                relayStatus(message, "UNVERIFIED");
+                finish(message);
+            }
+        });
+        JsonObject request = new JsonObject();
+        request.addProperty("action", "query");
+        request.addProperty("apikey", ownerApiKey(message.getDeviceid()));
+        request.addProperty("selfApikey", apiKey);
+        request.addProperty("deviceid", message.getDeviceid());
+        request.addProperty("userAgent", "app");
+        request.addProperty("sequence", sequence);
+        request.add("params", new JsonArray());
+        Consumer<String> sender = listener.captureWebsocketSender();
+        if (sender == null) {
+            sender = listener::sendWebsocketMessage;
+        }
+        if (acquireSubmission(message, command.generation)) {
+            try {
+                sender.accept(gson.toJson(request));
+            } finally {
+                releaseSubmission();
+            }
+        } else {
+            pending.remove(sequence, query);
+        }
+    }
+
+    private void handleQuery(Pending request, JsonObject response) {
+        SonoffCommandMessage message = request.message;
+        logQueryResponse(message, response);
+        JsonElement id = response.get("deviceid");
+        if ((response.has("error") && !isSuccess(response))
+                || (id != null && !id.isJsonNull()
+                        && (!id.isJsonPrimitive() || !id.getAsJsonPrimitive().isString()
+                                || !message.getDeviceid().equals(id.getAsString())))
+                || !response.has("params") || !response.get("params").isJsonObject()) {
+            logger.warn("Could not verify command for device {}: invalid query response", message.getDeviceid());
+            relayStatus(message, "UNVERIFIED");
+            finish(message);
+            return;
+        }
+        JsonObject params = response.getAsJsonObject("params");
+        Boolean matches = matchesRelay(message, params);
+        if (matches == null) {
+            logger.warn("Could not verify command for device {}: requested state missing or invalid",
+                    message.getDeviceid());
+            relayStatus(message, "UNVERIFIED");
+            finish(message);
+            return;
+        }
+        // A query may include other outlets whose newer commands are in flight. Publish only the requested outlet.
+        JsonObject filtered = new JsonObject();
+        Object command = message.getParams();
+        if (command instanceof SingleSwitch) {
+            filtered.add("switch", params.get("switch").deepCopy());
+        } else if (command instanceof MultiSwitch multi) {
+            int outlet = multi.getSwitches().get(0).getOutlet();
+            JsonArray switches = new JsonArray();
+            JsonObject entry = new JsonObject();
+            entry.addProperty("outlet", outlet);
+            entry.addProperty("switch", relayObservation(message, params));
+            switches.add(entry);
+            filtered.add("switches", switches);
+        }
+        if (!isCurrent(message, request.generation)) {
+            return;
+        }
+        JsonObject state = new JsonObject();
+        state.addProperty("deviceid", message.getDeviceid());
+        state.add("params", filtered);
+        SonoffDeviceState deviceState = listener.getState(message.getDeviceid());
+        SonoffDeviceListener deviceListener = listener.getListener(message.getDeviceid());
+        if (deviceState != null && deviceListener != null && isCurrent(message, request.generation)) {
+            deviceState.updateState(state);
+            int outlet = command instanceof MultiSwitch multi ? multi.getSwitches().get(0).getOutlet() : 0;
+            deviceListener.updateVerifiedRelay(deviceState, outlet);
+        }
+        if (matches) {
+            logger.debug("Verified command for device {}", message.getDeviceid());
+            relayStatus(message, "VERIFIED");
+            finish(message);
+        } else {
+            commandFailed(request, "device reported a different state", true, "FAILED");
+        }
+    }
+
+    private String ownerApiKey(String deviceid) {
+        SonoffDeviceState state = listener.getState(deviceid);
+        String owner = state == null ? null : state.getOwnerApiKey();
+        return owner == null || owner.isBlank() ? apiKey : owner;
+    }
+
+    private void logQueryResponse(SonoffCommandMessage message, JsonObject response) {
+        if (!logger.isDebugEnabled()) {
+            return;
+        }
+        String tag = UUID.nameUUIDFromBytes((diagnosticSalt + message.getDeviceid()).getBytes(StandardCharsets.UTF_8))
+                .toString().substring(0, 12);
+        Object command = message.getParams();
+        String outlet = command instanceof MultiSwitch multi && multi.getSwitches().size() == 1
+                ? String.valueOf(multi.getSwitches().get(0).getOutlet())
+                : "single";
+        JsonElement error = response.get("error");
+        String errorCode = "absent";
+        if (error != null) {
+            String raw = error.isJsonPrimitive() ? error.getAsString() : "";
+            errorCode = raw.matches("-?[0-9]{1,9}") ? raw : "invalid";
+        }
+        JsonElement params = response.get("params");
+        String observed = params != null && params.isJsonObject() ? relayObservation(message, params.getAsJsonObject())
+                : "missing";
+        logger.debug("Cloud relay query device={} outlet={} error={} observed={}", tag, outlet, errorCode, observed);
+    }
+
+    private String relayObservation(SonoffCommandMessage message, JsonObject params) {
+        Object command = message.getParams();
+        if (command instanceof SingleSwitch) {
+            return switchValue(params.get("switch"));
+        }
+        if (command instanceof MultiSwitch multi && multi.getSwitches().size() == 1) {
+            Integer target = multi.getSwitches().get(0).getOutlet();
+            JsonElement switches = params.get("switches");
+            if (target == null || switches == null || !switches.isJsonArray()) {
+                return "missing";
+            }
+            String observed = "missing";
+            boolean found = false;
+            for (JsonElement element : switches.getAsJsonArray()) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonObject entry = element.getAsJsonObject();
+                JsonElement outlet = entry.get("outlet");
+                if (outlet == null || !outlet.isJsonPrimitive() || !target.toString().equals(outlet.getAsString())) {
+                    continue;
+                }
+                if (found) {
+                    return "invalid";
+                }
+                found = true;
+                observed = switchValue(entry.get("switch"));
+            }
+            return observed;
+        }
+        return "invalid";
+    }
+
+    private static String switchValue(@Nullable JsonElement value) {
+        if (value == null || value.isJsonNull()) {
+            return "missing";
+        }
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            return "invalid";
+        }
+        String raw = value.getAsString();
+        return raw.equals("on") || raw.equals("off") ? raw : "invalid";
+    }
+
+    private @Nullable Boolean matchesRelay(SonoffCommandMessage message, JsonObject params) {
+        String observed = relayObservation(message, params);
+        if (!observed.equals("on") && !observed.equals("off")) {
+            return null;
+        }
+        Object command = message.getParams();
+        String expected = command instanceof SingleSwitch single ? single.getSwitch()
+                : command instanceof MultiSwitch multi && multi.getSwitches().size() == 1
+                        ? multi.getSwitches().get(0).getSwitch()
+                        : null;
+        return expected == null || (!expected.equals("on") && !expected.equals("off")) ? null
+                : expected.equals(observed);
+    }
+
+    void setVerificationDelayMs(long delay) {
+        verificationDelayMs = delay;
     }
 
     // Add the messsage to the queue
     public void queueMessage(SonoffCommandMessage message) {
-        if (running) {
-            message.setSequence();
-
-            addToQueue(message);
-        } else {
-            logger.info("Message not added to queue as we are shutting down");
-        }
+        long generation = lifecycle.get();
+        deviceEvent(message.getDeviceid(), () -> {
+            boolean queued;
+            String key;
+            synchronized (sendGate) {
+                if (message.isCancelled() || !running || lifecycle.get() != generation) {
+                    return;
+                }
+                message.setSequence();
+                message.setQueueGeneration(generation);
+                key = relayKey(message);
+                if (key != null) {
+                    latestRelayCommands.put(key, message);
+                }
+                queued = addToQueue(message);
+                if (!queued && key != null) {
+                    latestRelayCommands.remove(key, message);
+                }
+            }
+            if (key != null) {
+                relayStatus(message, queued ? "PENDING" : "UNVERIFIED");
+            }
+        }, message);
     }
 
-    private void addToQueue(SonoffCommandMessage message) {
-        if (queue.size() >= QUEUE_SIZE) {
-            logger.debug("Queue full, removing one message from queue, {} messages in queue", queue.size());
-            queue.poll();
-        }
-
+    private boolean addToQueue(SonoffCommandMessage message) {
+        boolean priority = false;
+        Object params = message.getParams();
         if (message.getCommand().equals("switch")) {
-            // Check if it's a SingleSwitch or CircuitBreakerSwitch with a non-null switch value
-            Object params = message.getParams();
-            boolean hasSwitchValue = false;
-            if (params instanceof SingleSwitch) {
-                hasSwitchValue = ((SingleSwitch) params).getSwitch() != null;
-            } else if (params instanceof CircuitBreakerSwitch) {
-                hasSwitchValue = ((CircuitBreakerSwitch) params).getSwitch() != null;
+            if (params instanceof SingleSwitch single) {
+                priority = single.getSwitch() != null;
+            } else if (params instanceof CircuitBreakerSwitch breaker) {
+                priority = breaker.getSwitch() != null;
             }
-            if (hasSwitchValue) {
-                queue.addFirst(message);
-            } else {
-                queue.add(message);
-            }
-        } else if (message.getCommand().equals("switches")
-                && !((MultiSwitch) message.getParams()).getSwitches().isEmpty()) {
-            queue.addFirst(message);
-        } else {
-            queue.add(message);
+        } else if (message.getCommand().equals("switches") && params instanceof MultiSwitch multi) {
+            priority = !multi.getSwitches().isEmpty();
         }
-
-        logger.debug("Added a message to the queue: {}, {} messages in queue", message.getCommand(), queue.size());
-    }
-
-    private void okMessage(Long sequence) {
-        CountDownLatch latch = latchMap.get(sequence);
-        if (latch != null) {
-            latch.countDown();
+        boolean added = priority ? queue.offerFirst(message) : queue.offerLast(message);
+        if (!added) {
+            logger.warn("Command queue full; command for device {} was not queued", message.getDeviceid());
+            message.cancel();
         }
+        return added;
     }
 
     /**
      * Forward messages to the appropriate connection
      */
     public void sendMessage(SonoffCommandMessage message) {
+        sendMessage(message, listener::sendWebsocketMessage);
+    }
+
+    private void sendMessage(SonoffCommandMessage message, Consumer<String> sender) {
         logger.debug("************* SEND MESSAGE START *************");
         logger.debug("Command: {}, DeviceID: {}, Sequence: {}", message.getCommand(), message.getDeviceid(),
                 message.getSequence());
         logger.debug("LAN supported: {}, LAN connected: {}, Cloud connected: {}, Mode: {}", message.getLanSupported(),
                 lanConnected, cloudConnected, mode);
+
+        if (message.isLanPoll() && (!message.getLanSupported() || !lanConnected)) {
+            logger.debug("Skipping LAN poll while LAN is unavailable");
+            return;
+        }
 
         // Send Api Device requests
         if (message.getCommand().equals("device") || message.getCommand().equals("devices")) {
@@ -267,8 +912,13 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
                 logger.debug("************* SEND MESSAGE END (LAN) *************");
                 return;
             } else {
-                logger.debug("LAN transmission skipped - no IP address available, falling back to cloud");
+                logger.debug("LAN transmission skipped - no IP address available");
             }
+        }
+
+        if (message.isLanPoll()) {
+            logger.debug("Skipping LAN poll without a usable LAN endpoint");
+            return;
         }
 
         // Send Websocket Message
@@ -285,19 +935,22 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
             String params = gson.toJson(message.getParams().getCommand());
             logger.debug("Command params JSON: {}", params);
-            WebsocketRequest request = new WebsocketRequest(message.getSequence(), apiKey, message.getDeviceid(),
-                    gson.fromJson(params, JsonObject.class));
+            WebsocketRequest request = new WebsocketRequest(message.getSequence(), ownerApiKey(message.getDeviceid()),
+                    apiKey, message.getDeviceid(), gson.fromJson(params, JsonObject.class));
             String fullRequest = gson.toJson(request);
 
             // Log full consumption request
             if (message.getCommand().equals("consumption")) {
-                logger.info("Full consumption request JSON: {}", fullRequest);
+                logger.debug("Consumption request prepared for sequence {}", message.getSequence());
                 logger.info("=================================================");
             } else {
-                logger.debug("Full WebSocket request JSON: {}", fullRequest);
+                logger.debug("WebSocket request prepared for sequence {}", message.getSequence());
             }
 
-            listener.sendWebsocketMessage(fullRequest);
+            if (pending.containsKey(message.getSequence())) {
+                cloudSends.put(message.getSequence(), Boolean.TRUE);
+            }
+            sender.accept(fullRequest);
             logger.debug("************* SEND MESSAGE END (CLOUD) *************");
             return;
         }
@@ -313,7 +966,21 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     /**
      * Processes and forwards incoming states to the appropriate device handler
      */
-    private synchronized void processState(JsonObject device, Boolean encrypted) {
+    private void processState(JsonObject device, Boolean encrypted) {
+        JsonElement id = device.get("deviceid");
+        if (id == null || id.isJsonNull()) {
+            logger.debug("Cannot process state without device id");
+            return;
+        }
+        long generation = lifecycle.get();
+        deviceEvent(id.getAsString(), () -> {
+            if (running && generation == lifecycle.get()) {
+                processStateNow(device, encrypted);
+            }
+        });
+    }
+
+    private void processStateNow(JsonObject device, Boolean encrypted) {
         JsonElement deviceidElement = device.get("deviceid");
         if (deviceidElement == null || deviceidElement.isJsonNull()) {
             logger.warn("Cannot process state - device object missing 'deviceid' field: {}", device);
@@ -338,11 +1005,11 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             if (!ipAddress.equals("")) {
                 device.addProperty("ipaddress", ipAddress);
             }
-            logger.trace("LAN message for {} is {}", deviceid, gson.toJson(device));
+            logger.trace("LAN message decrypted for {}", deviceid);
         }
 
         state.updateState(device);
-        logger.debug("Updated state for {}, with data {}", deviceid, gson.toJson(device));
+        logger.debug("Updated state for {}", deviceid);
         SonoffDeviceListener deviceListener = listener.getListener(deviceid);
         if (deviceListener != null) {
             deviceListener.updateDevice(state);
@@ -369,17 +1036,27 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             }
             if (seq != null) {
                 Long sequence = Long.parseLong(seq.getAsString());
-                latchMap.get(sequence);
                 String type = messageTypes.get(sequence);
                 messageType = type != null ? type : messageType;
-                messageTypes.remove(sequence);
-                okMessage(sequence);
+                Pending current = pending.get(sequence);
+                if (current != null) {
+                    boolean query = current.query;
+                    boolean cloud = Boolean.TRUE.equals(cloudSends.get(sequence));
+                    deviceEvent(current.message, () -> receipt(sequence, response, cloud));
+                    if (query) {
+                        return;
+                    }
+                }
             }
             if (action != null) {
                 messageAction = action.getAsString();
             }
             if (errorCode != null) {
                 messageErrorCode = errorCode.getAsString();
+            }
+
+            if (messageType.equals("query")) {
+                return;
             }
 
             // Process any state messages
@@ -396,6 +1073,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
                 // Process streaming data activation
                 if (messageType.equals("uiActive")) {
+                    messageTypes.remove(Long.parseLong(seq.getAsString()));
                     if (!messageErrorCode.equals("0")) {
                         JsonElement deviceid = response.get("deviceid");
                         String id = deviceid != null ? deviceid.getAsString() : "unknown";
@@ -408,8 +1086,9 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
                 // Consumption message
                 if (messageType.equals("consumption")) {
+                    messageTypes.remove(Long.parseLong(seq.getAsString()));
                     logger.info("========== CONSUMPTION POLLING RESPONSE ==========");
-                    logger.info("Full response JSON: {}", message);
+                    logger.debug("Consumption response received");
 
                     JsonObject device = gson.fromJson(response, JsonObject.class);
                     if (device != null) {
@@ -450,7 +1129,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
                 }
 
                 // All other message (may need this for new device payloads)
-                logger.trace("Websocket processed {} type message with payload {}", messageType, message);
+                logger.trace("Websocket processed {} type message", messageType);
             }
         } else {
             logger.error("Websocket message didnt have any content");
@@ -490,19 +1169,22 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
             JsonObject device = itemDataElement.getAsJsonObject();
 
-            // Auto-create cache file and add to in-memory map if it doesn't exist
-            // This fixes cache path migration issues and ensures device is available immediately
             JsonElement deviceIdElement = device.get("deviceid");
-            if (deviceIdElement != null && !deviceIdElement.isJsonNull()) {
-                String deviceid = deviceIdElement.getAsString();
+            if (deviceIdElement == null || deviceIdElement.isJsonNull()) {
+                continue;
+            }
+            String deviceid = deviceIdElement.getAsString();
+            long generation = lifecycle.get();
+            deviceEvent(deviceid, () -> {
+                if (!running || generation != lifecycle.get()) {
+                    return;
+                }
                 SonoffDeviceState existingState = listener.getState(deviceid);
                 if (existingState == null) {
-                    // Create cache file if it doesn't exist
                     if (!cacheProvider.checkFile(deviceid)) {
                         cacheProvider.newFile(deviceid, gson.toJson(device));
                         logger.info("Auto-created cache file for device {} from API response", deviceid);
                     }
-                    // Add state to in-memory map so device is immediately available
                     try {
                         SonoffDeviceState newState = new SonoffDeviceState(device);
                         listener.addState(deviceid, newState);
@@ -511,9 +1193,8 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
                         logger.warn("Failed to create device state for {}: {}", deviceid, e.getMessage());
                     }
                 }
-            }
-
-            processState(device, false);
+                processStateNow(device, false);
+            });
         }
     }
 
@@ -521,8 +1202,17 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     public void lanResponse(String message) {
         LanResponse response = gson.fromJson(message, LanResponse.class);
         if (response != null) {
-            okMessage(Long.parseLong(response.getSequence()));
-            messageTypes.remove(Long.parseLong(response.getSequence()));
+            if (response.getSequence() != null) {
+                Long sequence = Long.parseLong(response.getSequence());
+                JsonObject receipt = new JsonObject();
+                if (response.getError() != null) {
+                    receipt.addProperty("error", response.getError());
+                }
+                Pending current = pending.get(sequence);
+                if (current != null) {
+                    deviceEvent(current.message, () -> receipt(sequence, receipt, false));
+                }
+            }
         } else {
             logger.error("LAN response returned null for message: {}", message);
         }

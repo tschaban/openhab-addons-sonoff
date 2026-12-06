@@ -44,14 +44,15 @@ public class SonoffConnectionManager
     private String mode = "";
 
     public SonoffConnectionManager(WebSocketClient webSocketClient, HttpClient httpClient,
-            SonoffConnectionManagerListener listener) {
+            SonoffConnectionManagerListener listener, java.util.concurrent.Executor executor) {
         this.listener = listener;
         this.api = new SonoffApiConnection(this, httpClient);
         this.lan = new SonoffLanConnection(this, httpClient);
-        this.webSocket = new SonoffWebSocketConnection(this, webSocketClient);
+        this.webSocket = new SonoffWebSocketConnection(this, webSocketClient, executor);
     }
 
     public void start(String appId, String appSecret, String email, String password, String mode) {
+        api.invalidateDeviceRequests();
         logger.debug("ConnectionManager Start for {} mode ", mode);
         this.mode = mode;
         api.setAppId(appId);
@@ -67,12 +68,18 @@ public class SonoffConnectionManager
     }
 
     public void stop() {
+        stopAsync(error -> {
+        });
+    }
+
+    public void stopAsync(java.util.function.Consumer<@Nullable Throwable> complete) {
+        api.invalidateDeviceRequests();
         this.lanConnected = lan.stop();
-        webSocket.stop();
         webSocketConnected = false;
         webSocketLoggedIn = false;
         lanConnected = false;
         mode = "";
+        webSocket.stopAsync(complete);
     }
 
     public void checkConnection() {
@@ -223,6 +230,10 @@ public class SonoffConnectionManager
         webSocket.sendMessage(params);
     }
 
+    public java.util.function.Consumer<String> captureWebsocketSender() {
+        return webSocket.captureSender();
+    }
+
     @Override
     public void serviceAdded(@Nullable ServiceEvent event) {
         listener.serviceAdded(event);
@@ -251,5 +262,14 @@ public class SonoffConnectionManager
     @Override
     public void apiMessage(JsonObject thingResponse) {
         listener.apiMessage(thingResponse);
+    }
+
+    @Override
+    public void apiMessage(JsonObject thingResponse, long generation) {
+        webSocket.executeEvent(() -> {
+            if (api.isDeviceRequestCurrent(generation)) {
+                listener.apiMessage(thingResponse);
+            }
+        });
     }
 }

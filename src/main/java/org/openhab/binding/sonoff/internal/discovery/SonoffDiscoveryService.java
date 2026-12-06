@@ -150,7 +150,7 @@ public class SonoffDiscoveryService extends AbstractDiscoveryService implements 
                     JsonElement type = thingObject.get("itemType");
                     if (type != null && !type.isJsonNull()) {
                         try {
-                            if (type.getAsInt() == 1) {
+                            if (type.getAsInt() == 1 || type.getAsInt() == 2) {
                                 JsonElement itemDataElement = thingObject.get("itemData");
                                 if (itemDataElement == null || !itemDataElement.isJsonObject()) {
                                     continue;
@@ -286,12 +286,6 @@ public class SonoffDiscoveryService extends AbstractDiscoveryService implements 
                         properties.put("Device Key", deviceKey);
 
                         properties.put("UIID", uiid);
-
-                        JsonElement apiKeyElement = device.get("apikey");
-                        String apiKey = (apiKeyElement != null && !apiKeyElement.isJsonNull())
-                                ? apiKeyElement.getAsString()
-                                : "";
-                        properties.put("API Key", apiKey);
 
                         JsonElement ssidElement = params.get("ssid");
                         if (ssidElement != null && !ssidElement.isJsonNull()) {
@@ -470,13 +464,6 @@ public class SonoffDiscoveryService extends AbstractDiscoveryService implements 
                                                         properties.put("Device Key", deviceKey);
 
                                                         properties.put("UIID", subDeviceuiid);
-
-                                                        JsonElement apiKeyElement = subDevice.get("apikey");
-                                                        String apiKey = (apiKeyElement != null
-                                                                && !apiKeyElement.isJsonNull())
-                                                                        ? apiKeyElement.getAsString()
-                                                                        : "";
-                                                        properties.put("API Key", apiKey);
 
                                                         String label = name;
                                                         thingDiscovered(DiscoveryResultBuilder.create(zigbeeThing)

@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.sonoff.internal.SonoffBindingConstants;
 import org.openhab.core.library.types.StringType;
 import org.slf4j.Logger;
@@ -43,6 +44,7 @@ public class SonoffDeviceState {
     private final String deviceKey;
     private final Integer uiid;
     private final String deviceid;
+    private volatile @Nullable String ownerApiKey;
     // Properties
     private final String name;
     private final String brand;
@@ -63,8 +65,11 @@ public class SonoffDeviceState {
         this.name = device.get("name").getAsString();
         this.brand = device.get("brandName").getAsString();
         this.model = device.get("productModel").getAsString();
-        JsonElement firmware = device.getAsJsonObject("params").get("fwVersion");
-        this.fw = firmware != null ? firmware.getAsString() : "Not Applicable";
+        JsonElement initialParams = device.get("params");
+        JsonElement firmware = initialParams != null && initialParams.isJsonObject()
+                ? initialParams.getAsJsonObject().get("fwVersion")
+                : null;
+        this.fw = firmware != null && firmware.isJsonPrimitive() ? firmware.getAsString() : "Not Applicable";
         this.parameters = new SonoffDeviceStateParameters();
         logger.info("-----------------------");
         logger.info("Found: {}", this.name);
@@ -74,19 +79,32 @@ public class SonoffDeviceState {
     }
 
     public SonoffDeviceState updateState(JsonObject device) {
-        if (device.get("ipaddress") != null) {
-            setIpAddress(new StringType(device.get("ipaddress").getAsString()));
-            setLocal(getIpAddress().toString().equals("") ? false : true);
-        }
-        if (device.get("online") != null) {
-            setCloud(device.get("online").getAsBoolean());
-        }
-        if (device.get("params") != null) {
-            if (device.getAsJsonObject("params").get("online") != null) {
-                setCloud(device.getAsJsonObject("params").get("online").getAsBoolean());
+        JsonElement ownerKey = device.get("apikey");
+        if (ownerKey != null && ownerKey.isJsonPrimitive() && ownerKey.getAsJsonPrimitive().isString()) {
+            String value = ownerKey.getAsString();
+            if (!value.isBlank()) {
+                ownerApiKey = value;
             }
         }
-        setParameters(device.getAsJsonObject("params"));
+        JsonElement address = device.get("ipaddress");
+        if (address != null && address.isJsonPrimitive() && address.getAsJsonPrimitive().isString()) {
+            setIpAddress(new StringType(address.getAsString()));
+            setLocal(getIpAddress().toString().equals("") ? false : true);
+        }
+        JsonElement online = device.get("online");
+        if (online != null && online.isJsonPrimitive() && online.getAsJsonPrimitive().isBoolean()) {
+            setCloud(online.getAsBoolean());
+        }
+        JsonElement paramsElement = device.get("params");
+        if (paramsElement != null && paramsElement.isJsonObject()) {
+            JsonObject params = paramsElement.getAsJsonObject();
+            JsonElement paramsOnline = params.get("online");
+            if (paramsOnline != null && paramsOnline.isJsonPrimitive()
+                    && paramsOnline.getAsJsonPrimitive().isBoolean()) {
+                setCloud(paramsOnline.getAsBoolean());
+            }
+            setParameters(params);
+        }
         if (SonoffBindingConstants.createZigbeeBridgeMap().containsKey(uiid) || uiid.equals(28)) {
             setSubDevices(device);
         }
@@ -97,32 +115,79 @@ public class SonoffDeviceState {
         return this;
     }
 
+    public @Nullable String getOwnerApiKey() {
+        return ownerApiKey;
+    }
+
     public SonoffDeviceStateParameters getParameters() {
         return parameters;
+    }
+
+    private static boolean isBooleanValue(JsonElement value) {
+        JsonPrimitive primitive = value.getAsJsonPrimitive();
+        if (primitive.isBoolean()) {
+            return true;
+        }
+        if (primitive.isString()) {
+            String text = primitive.getAsString();
+            return "true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text);
+        }
+        return false;
+    }
+
+    private static @Nullable Integer integerValue(@Nullable JsonElement value) {
+        if (value == null || !value.isJsonPrimitive()) {
+            return null;
+        }
+        try {
+            return value.getAsBigDecimal().intValueExact();
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
     }
 
     private void setParameters(JsonObject params) {
 
         // Switches
-        if (params.has("switch")) {
+        JsonElement singleSwitch = params.get("switch");
+        JsonElement multiSwitches = params.get("switches");
+        if (singleSwitch != null && singleSwitch.isJsonPrimitive()
+                && (uiid.equals(226) ? isBooleanValue(singleSwitch) : singleSwitch.getAsJsonPrimitive().isString())) {
             // UUID 226 uses boolean, others use string
             if (uiid.equals(226)) {
-                parameters.setSwitch0(params.get("switch").getAsBoolean() ? "on" : "off");
+                parameters.setSwitch0(singleSwitch.getAsBoolean() ? "on" : "off");
             } else {
-                parameters.setSwitch0(params.get("switch").getAsString());
+                parameters.setSwitch0(singleSwitch.getAsString());
             }
-        } else if (params.has("switches")) {
-            JsonArray switches = params.getAsJsonArray("switches");
+        } else if (multiSwitches != null && multiSwitches.isJsonArray()) {
+            JsonArray switches = multiSwitches.getAsJsonArray();
 
             for (int i = 0; i < switches.size(); i++) {
-                JsonObject switchObj = switches.get(i).getAsJsonObject();
+                JsonElement entry = switches.get(i);
+                if (!entry.isJsonObject()) {
+                    continue;
+                }
+                JsonObject switchObj = entry.getAsJsonObject();
 
-                if (switchObj.has("switch")) {
-                    String switchState = switchObj.get("switch").getAsString();
+                JsonElement switchValue = switchObj.get("switch");
+                if (switchValue != null && switchValue.isJsonPrimitive()
+                        && switchValue.getAsJsonPrimitive().isString()) {
+                    String switchState = switchValue.getAsString();
 
                     // Zigbee multi-switch devices use 'outlet' field to specify which channel
                     // WiFi multi-switch devices rely on array index
-                    int outletIndex = switchObj.has("outlet") ? switchObj.get("outlet").getAsInt() : i;
+                    int outletIndex = i;
+                    if (switchObj.has("outlet")) {
+                        JsonElement outlet = switchObj.get("outlet");
+                        if (outlet == null || !outlet.isJsonPrimitive()) {
+                            continue;
+                        }
+                        try {
+                            outletIndex = outlet.getAsBigDecimal().intValueExact();
+                        } catch (NumberFormatException | ArithmeticException e) {
+                            continue;
+                        }
+                    }
 
                     switch (outletIndex) {
                         case 0:
@@ -147,47 +212,49 @@ public class SonoffDeviceState {
         }
 
         // Contact
-        if (params.has("lock")) {
-            if (params.get("lock") != null) {
-                parameters.setContact0(params.get("lock").getAsInt());
-            }
+        Integer lock = integerValue(params.get("lock"));
+        if (lock != null) {
+            parameters.setContact0(lock);
         }
 
         // Tamper
-        if (params.has("split")) {
-            if (params.get("split") != null) {
-                parameters.setTamper(params.get("split").getAsInt());
-            }
+        Integer split = integerValue(params.get("split"));
+        if (split != null) {
+            parameters.setTamper(split);
         }
 
         // Doors
 
-        if (params.has("doorsensors")) {
+        JsonElement doorSensors = params.get("doorsensors");
+        if (doorSensors != null && doorSensors.isJsonObject()) {
+            JsonObject doors = doorSensors.getAsJsonObject();
 
-            JsonObject doors = params.getAsJsonObject("doorsensors");
-
-            if (doors.has("0")) { /* It set the doorSensor as well */
+            if (doors.has("0") && doors.get("0").isJsonPrimitive()) { /* It set the doorSensor as well */
                 parameters.setDoor0(doors.get("0").getAsString());
             }
 
-            if (doors.has("1")) {
+            if (doors.has("1") && doors.get("1").isJsonPrimitive()) {
                 parameters.setDoor1(doors.get("1").getAsString());
             }
 
-            if (doors.has("2")) {
+            if (doors.has("2") && doors.get("2").isJsonPrimitive()) {
                 parameters.setDoor2(doors.get("2").getAsString());
             }
         }
 
         // Electric or CAM2
-        if (params.get("power") != null) {
+        JsonElement power = params.get("power");
+        if (power != null && power.isJsonPrimitive()) {
             if (uiid.equals(256) || uiid.equals(260)) { // Temporary workaround to be fixed for CAMs
-                parameters.setCamPower(params.get("power").getAsString());
+                parameters.setCamPower(power.getAsString());
             } else {
-                if (uiid.equals(5) || uiid.equals(32)) {
-                    parameters.setPower(params.get("power").getAsString(), 1f, 2);
-                } else {
-                    parameters.setPower(params.get("power").getAsString(), 0.01f, 2);
+                try {
+                    float value = Float.parseFloat(power.getAsString());
+                    if (Float.isFinite(value)) {
+                        parameters.setPower(power.getAsString(), uiid.equals(5) || uiid.equals(32) ? 1f : 0.01f, 2);
+                    }
+                } catch (NumberFormatException e) {
+                    logger.debug("Ignoring non-numeric power measurement for UIID {}", uiid);
                 }
             }
         }
@@ -815,13 +882,21 @@ public class SonoffDeviceState {
     private void setSubDevices(JsonObject device) {
         JsonArray subDevices = null;
         if (SonoffBindingConstants.createZigbeeBridgeMap().containsKey(uiid)) {
-            if (device.getAsJsonObject("params").getAsJsonArray("subDevices") != null) {
-                subDevices = device.getAsJsonObject("params").getAsJsonArray("subDevices");
+            JsonElement params = device.get("params");
+            if (params != null && params.isJsonObject()) {
+                JsonElement children = params.getAsJsonObject().get("subDevices");
+                if (children != null && children.isJsonArray()) {
+                    subDevices = children.getAsJsonArray();
+                }
             }
         }
         if (uiid.equals(28)) {
-            if (device.getAsJsonObject("tags") != null) {
-                subDevices = device.getAsJsonObject("tags").getAsJsonArray("zyx_info");
+            JsonElement tags = device.get("tags");
+            if (tags != null && tags.isJsonObject()) {
+                JsonElement children = tags.getAsJsonObject().get("zyx_info");
+                if (children != null && children.isJsonArray()) {
+                    subDevices = children.getAsJsonArray();
+                }
             }
         }
         if (subDevices != null) {
