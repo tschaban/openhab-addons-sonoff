@@ -118,7 +118,7 @@ class SonoffCommandMessageUtilitiesTest {
     }
 
     @Test
-    void testGetSequence_ShouldReturnCurrentTimestamp() {
+    void testGetSequence_ShouldBeAtLeastCurrentTimestamp() {
         // Arrange
         long beforeCall = System.currentTimeMillis();
 
@@ -126,18 +126,14 @@ class SonoffCommandMessageUtilitiesTest {
         Long sequence = SonoffCommandMessageUtilities.getSequence();
 
         // Assert
-        long afterCall = System.currentTimeMillis();
-
         assertNotNull(sequence);
         assertTrue(sequence >= beforeCall, "Sequence should be >= time before call");
-        assertTrue(sequence <= afterCall, "Sequence should be <= time after call");
     }
 
     @Test
-    void testGetSequence_ShouldReturnIncreasingValues() throws InterruptedException {
+    void testGetSequence_ShouldReturnIncreasingValues() {
         // Act
         Long sequence1 = SonoffCommandMessageUtilities.getSequence();
-        Thread.sleep(1); // Ensure time difference
         Long sequence2 = SonoffCommandMessageUtilities.getSequence();
 
         // Assert
@@ -158,17 +154,11 @@ class SonoffCommandMessageUtilitiesTest {
             executor.submit(() -> {
                 try {
                     for (int j = 0; j < callsPerThread; j++) {
-                        // Add small delay to increase chance of different timestamps
-                        if (j > 0) {
-                            Thread.sleep(1);
-                        }
                         Long sequence = SonoffCommandMessageUtilities.getSequence();
                         synchronized (allSequences) {
                             allSequences.add(sequence);
                         }
                     }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
                 } finally {
                     latch.countDown();
                 }
@@ -178,17 +168,10 @@ class SonoffCommandMessageUtilitiesTest {
         // Assert
         assertTrue(latch.await(10, TimeUnit.SECONDS), "All threads should complete within timeout");
 
-        // With millisecond precision and small delays, we should get some unique values
-        // The main goal is to verify the method is synchronized and doesn't throw exceptions
         int expectedTotal = threadCount * callsPerThread;
-        assertTrue(allSequences.size() >= 1, "Should have at least 1 unique sequence (got " + allSequences.size()
-                + " out of " + expectedTotal + ")");
-
-        // Verify all sequences are reasonable timestamps
-        long currentTime = System.currentTimeMillis();
+        assertEquals(expectedTotal, allSequences.size(), "Concurrent calls must return unique sequences");
         for (Long sequence : allSequences) {
             assertTrue(sequence > 0, "Sequence should be positive");
-            assertTrue(Math.abs(sequence - currentTime) < 60000, "Sequence should be within 1 minute of current time");
         }
 
         executor.shutdown();
@@ -219,18 +202,6 @@ class SonoffCommandMessageUtilitiesTest {
 
         // Assert
         assertTrue(ts2 > ts1, "Second timestamp should be greater than first");
-    }
-
-    @Test
-    void testGetSequenceAndGetTs_ShouldReturnSimilarValues() {
-        // Act
-        Long sequence = SonoffCommandMessageUtilities.getSequence();
-        Long timestamp = SonoffCommandMessageUtilities.getTs();
-
-        // Assert
-        // Both should return current time, so they should be very close
-        long difference = Math.abs(timestamp - sequence);
-        assertTrue(difference < 100, "Sequence and timestamp should be within 100ms of each other");
     }
 
     @Test

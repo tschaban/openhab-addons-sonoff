@@ -670,4 +670,14 @@ class SonoffHandlerFactoryTest {
         // Note: In OpenHAB framework, supportsThingType() is the proper gatekeeper
         // createHandler() is only called for supported thing types
     }
+
+    @Test
+    @DisplayName("Camera bridge uses a Zigbee-compatible handler")
+    void testCreateCameraBridgeHandler() {
+        when(mockBridge.getThingTypeUID()).thenReturn(SonoffBindingConstants.THING_TYPE_279);
+        ThingHandler handler = factory.createHandler(mockBridge);
+        assertInstanceOf(org.openhab.binding.sonoff.internal.handler.SonoffCameraBridgeHandler.class, handler);
+        assertInstanceOf(org.openhab.binding.sonoff.internal.handler.SonoffZigbeeBridgeHandler.class, handler);
+        assertTrue(factory.supportsThingType(SonoffBindingConstants.THING_TYPE_279));
+    }
 }

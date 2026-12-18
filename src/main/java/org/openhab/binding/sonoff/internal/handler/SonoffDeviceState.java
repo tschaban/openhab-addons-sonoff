@@ -52,6 +52,7 @@ public class SonoffDeviceState {
     private final String fw;
     // Connection
     private StringType ipAddress = new StringType("");
+    private volatile @Nullable String cameraIPv4;
     private JsonArray subDevices = new JsonArray();
     private Boolean local = false;
     private Boolean cloud = false;
@@ -103,12 +104,63 @@ public class SonoffDeviceState {
                     && paramsOnline.getAsJsonPrimitive().isBoolean()) {
                 setCloud(paramsOnline.getAsBoolean());
             }
+            if (uiid == 279 && (params.has("network") || params.has("wlan") || params.has("ethernet"))) {
+                cameraIPv4 = cameraAddress(params);
+            }
             setParameters(params);
         }
         if (SonoffBindingConstants.createZigbeeBridgeMap().containsKey(uiid) || uiid.equals(28)) {
             setSubDevices(device);
         }
         return this;
+    }
+
+    /** A camera address is usable only when the update identifies exactly one active network and its IPv4. */
+    private static @Nullable String cameraAddress(JsonObject params) {
+        JsonElement network = params.get("network");
+        if (network == null || !network.isJsonArray() || network.getAsJsonArray().size() != 1) {
+            return null;
+        }
+        JsonElement interfaceName = network.getAsJsonArray().get(0);
+        if (!interfaceName.isJsonPrimitive() || !interfaceName.getAsJsonPrimitive().isString()) {
+            return null;
+        }
+        String name = interfaceName.getAsString();
+        if (!name.equals("wlan") && !name.equals("ethernet")) {
+            return null;
+        }
+        JsonElement networkDetails = params.get(name);
+        if (networkDetails == null || !networkDetails.isJsonObject()) {
+            return null;
+        }
+        JsonElement value = networkDetails.getAsJsonObject().get("ipv4");
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            return null;
+        }
+        String address = value.getAsString();
+        String[] parts = address.split("\\.", -1);
+        if (parts.length != 4) {
+            return null;
+        }
+        int[] octets = new int[4];
+        for (int i = 0; i < parts.length; i++) {
+            if (!parts[i].matches("0|[1-9][0-9]{0,2}")) {
+                return null;
+            }
+            octets[i] = Integer.parseInt(parts[i]);
+            if (octets[i] > 255) {
+                return null;
+            }
+        }
+        if (octets[0] == 0 || octets[0] == 127 || octets[0] >= 224 || (octets[0] == 169 && octets[1] == 254)
+                || (octets[0] == 255 && octets[1] == 255 && octets[2] == 255 && octets[3] == 255)) {
+            return null;
+        }
+        return address;
+    }
+
+    public @Nullable String getCameraIPv4() {
+        return cameraIPv4;
     }
 
     public SonoffDeviceState getState() {

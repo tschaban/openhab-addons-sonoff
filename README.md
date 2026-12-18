@@ -144,6 +144,12 @@ The Sonoff binding allows control and monitoring of eWeLink-based devices using 
 
 > **⚠️ Known Issue:** If using text files and devices don't come online after config changes, remove and re-add the file. In rare cases, you may need to remove and re-add the binding.
 
+### CAM-C44HE live preview
+
+Enable ONVIF/RTSP on the camera and enter its ONVIF username and password on the camera Thing. For live preview, install FFmpeg in the same environment as openHAB. Set the camera's advanced **FFmpeg Install Location** (`ffmpegLocation`) to the full executable path. The default is `/usr/bin/ffmpeg`. Leave the setting empty to disable previews.
+
+The **Fixed Lens Live Preview** (`fixedStream`) and **PTZ Lens Live Preview** (`ptzStream`) channels provide relative openHAB URLs for MJPEG. Link each channel to a String Item, then use its state as the image URL in a Main UI image widget. The URLs work with openHAB's REST authentication rules. Each lens supports one open preview at a time. The binding starts and stops FFmpeg when the preview opens and closes.
+
 ## 🔍 Discovery
 
 - **Initial Discovery:** Run after account setup to create device cache

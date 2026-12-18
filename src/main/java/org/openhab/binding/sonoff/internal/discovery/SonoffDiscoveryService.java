@@ -279,11 +279,13 @@ public class SonoffDiscoveryService extends AbstractDiscoveryService implements 
 
                         properties.put("Device ID", deviceid);
 
-                        JsonElement deviceKeyElement = device.get("devicekey");
-                        String deviceKey = (deviceKeyElement != null && !deviceKeyElement.isJsonNull())
-                                ? deviceKeyElement.getAsString()
-                                : "";
-                        properties.put("Device Key", deviceKey);
+                        if (uiid != 279) {
+                            JsonElement deviceKeyElement = device.get("devicekey");
+                            String deviceKey = (deviceKeyElement != null && !deviceKeyElement.isJsonNull())
+                                    ? deviceKeyElement.getAsString()
+                                    : "";
+                            properties.put("Device Key", deviceKey);
+                        }
 
                         properties.put("UIID", uiid);
 

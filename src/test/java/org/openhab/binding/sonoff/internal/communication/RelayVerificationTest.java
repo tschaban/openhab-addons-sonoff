@@ -28,6 +28,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch;
 import org.openhab.binding.sonoff.internal.dto.commands.SingleSwitch;
 import org.openhab.binding.sonoff.internal.handler.SonoffDeviceListener;
@@ -44,6 +47,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /** Behavioral tests for cloud relay acknowledgements and read-back. */
+@Isolated
+@Execution(ExecutionMode.SAME_THREAD)
 class RelayVerificationTest {
     private final Gson gson = new Gson();
     private final SonoffCommunicationManagerListener listener = mock(SonoffCommunicationManagerListener.class);

@@ -1,0 +1,169 @@
+{
+    "name": "Garaż ",
+    "deviceid": "1002c4d601",
+    "apikey": "",
+    "extra": {
+        "model": "SN-T33N-CAMC44HE-01",
+        "ui": "室外枪球网关机摄像头",
+        "uiid": 279,
+        "description": "",
+        "modelInfo": "69b110d6e74dcccc1d2de0a8",
+        "brandId": "5c4c1aee3a7d24c7100be054",
+        "itCredential": "",
+        "mac": "d0:27:05:00:6b:d4",
+        "apmac": "d0:27:05:00:6b:d5",
+        "manufacturer": "深圳松诺技术有限公司"
+    },
+    "brandName": "SONOFF",
+    "brandLogo": "https://eu-ota.coolkit.cc/logo/q62PevoglDNmwUJ9oPE7kRrpt1nL1CoA.png",
+    "showBrand": true,
+    "productModel": "CAM-C44HE",
+    "tags": {
+        "bottomSectionContentType": "none",
+        "cameraLensNames": {
+            "fixed": "Podjazd",
+            "ptz": "Obrotowa"
+        }
+    },
+    "devConfig": {},
+    "settings": {
+        "opsNotify": 0,
+        "opsHistory": 1,
+        "alarmNotify": 1,
+        "wxAlarmNotify": 0,
+        "wxOpsNotify": 0,
+        "wxDoorbellNotify": 0,
+        "appDoorbellNotify": 1,
+        "cameraMotionDetectionNotify": 0,
+        "cameraHumanoidDetectionNotify": 0
+    },
+    "devGroups": [],
+    "family": {
+        "familyid": "",
+        "index": -2,
+        "members": [
+            ""
+        ],
+        "guests": [],
+        "roomid": ""
+    },
+    "shareTo": [],
+    "devicekey": "",
+    "online": true,
+    "params": {
+        "bindInfos": {
+            "alexa": [
+                ""
+            ],
+            "gaction": [
+                ""
+            ]
+        },
+        "tzInfo": {
+            "tzName": "Europe/Warsaw",
+            "utcOffset": 60,
+            "dstOffset": 60,
+            "dstStartRule": "0 0 2 ? 1L 3 *",
+            "dstEndRule": "0 0 3 ? 1L 10 *"
+        },
+        "version": 8,
+        "TZ": "Europe/Warsaw",
+        "dnsType": 0,
+        "power": "on",
+        "watermarkDisplay": true,
+        "picTimeDisplay": true,
+        "screenFlip": true,
+        "enableRTSP": false,
+        "sdStatus": 1,
+        "record": true,
+        "recordingMode": 0,
+        "loopRecording": true,
+        "recordAudio": true,
+        "curViewers": 0,
+        "maxViewers": 2,
+        "sledOnline": "off",
+        "lightStrength": 0,
+        "nightVision": 3,
+        "manualLight": true,
+        "microphoneVolume": 80,
+        "speakerVolume": 80,
+        "ptzReset": 0,
+        "rtspEncryptedInfo": "",
+        "manualAlarmState": 0,
+        "fwVersion": "1.0.4",
+        "otaState": "idle",
+        "ethernet": {
+            "ipv4": "",
+            "ipv6": ""
+        },
+        "network": [
+            "wlan"
+        ],
+        "appSupportEncrypto": true,
+        "subDevices": [],
+        "coordinatorVersion": "1.0.0",
+        "currentChannel": 25,
+        "hostVersion": "1.0.0",
+        "zigbeeNetworkRole": "Repeater",
+        "securityAlarmState": 0,
+        "gatewayBindRelations": [],
+        "ptzState": 1,
+        "moveDetection": {
+            "enable": true,
+            "type": {
+                "all": false,
+                "humanoid": true,
+                "car": false,
+                "pet": false
+            },
+            "sensitivity": 1,
+            "effective": {
+                "enable": true,
+                "from": "00:00",
+                "to": "23:45",
+                "days": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6
+                ],
+                "allDays": true
+            }
+        },
+        "addDevTime": 180,
+        "addSubDevState": "off",
+        "ssid": "",
+        "wlan": {
+            "ipv4": "",
+            "ipv6": ""
+        },
+        "switchZigbeeNetworkRole": "Repeater",
+        "gwBindPairState": false,
+        "turboMode": true,
+        "smartTrace": {
+            "enable": true,
+            "traceType": 0,
+            "traceObject": {
+                "all": false,
+                "humanoid": true,
+                "car": true,
+                "pet": false
+            }
+        }
+    },
+    "denyFeatures": [
+        "newVersionSubDeviceOta",
+        "newVersionSubDeviceOtaV2",
+        "newVersionSubDeviceOtaV3"
+    ],
+    "isSupportGroup": false,
+    "isSupportedOnMP": false,
+    "isSupportChannelSplit": false,
+    "deviceFeature": {
+        "scenes": []
+    },
+    "hasModelPic": true
+}

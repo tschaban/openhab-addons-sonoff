@@ -229,6 +229,9 @@ public class SonoffBindingConstants {
      */
     public static final ThingTypeUID THING_TYPE_278 = new ThingTypeUID(BINDING_ID, "278");
 
+    /** CAM Outdoor DUO: dual-lens camera with Zigbee gateway */
+    public static final ThingTypeUID THING_TYPE_279 = new ThingTypeUID(BINDING_ID, "279");
+
     /** Zigbee Bridge: ZB Bridge (original) */
     public static final ThingTypeUID THING_TYPE_66 = new ThingTypeUID(BINDING_ID, "66");
 
@@ -255,6 +258,7 @@ public class SonoffBindingConstants {
         zigbeeBridgeTypes.put(195, THING_TYPE_195);
         zigbeeBridgeTypes.put(243, THING_TYPE_243);
         zigbeeBridgeTypes.put(278, THING_TYPE_278);
+        zigbeeBridgeTypes.put(279, THING_TYPE_279);
 
         return Collections.unmodifiableMap(zigbeeBridgeTypes);
     }
@@ -386,7 +390,7 @@ public class SonoffBindingConstants {
             THING_TYPE_268, THING_TYPE_275, THING_TYPE_276,
 
             // Zigbee bridges
-            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278,
+            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278, THING_TYPE_279,
 
             // 433MHz RF bridge
             THING_TYPE_28,
@@ -426,7 +430,7 @@ public class SonoffBindingConstants {
             THING_TYPE_268, THING_TYPE_275, THING_TYPE_276,
 
             // Zigbee bridges
-            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278,
+            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278, THING_TYPE_279,
 
             // 433MHz RF bridge
             THING_TYPE_28,
@@ -516,6 +520,7 @@ public class SonoffBindingConstants {
         deviceTypes.put(275, THING_TYPE_275);
         deviceTypes.put(276, THING_TYPE_276);
         deviceTypes.put(278, THING_TYPE_278);
+        deviceTypes.put(279, THING_TYPE_279);
 
         return Collections.unmodifiableMap(deviceTypes);
     }
@@ -895,6 +900,7 @@ public class SonoffBindingConstants {
         handlerIds.add("66"); // Zigbee Bridge
         handlerIds.add("168"); // Zigbee Bridge
         handlerIds.add("243"); // Zigbee Bridge
+        handlerIds.add("279"); // CAM Outdoor DUO
         handlerIds.add("102"); // Magnetic Switch
         handlerIds.add("104"); // RGB CCT
         handlerIds.add("138"); // Single Mini

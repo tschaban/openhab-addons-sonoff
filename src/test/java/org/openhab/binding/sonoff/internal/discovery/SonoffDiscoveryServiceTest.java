@@ -328,4 +328,47 @@ class SonoffDiscoveryServiceTest {
         // Try to start scan - should not throw exception
         assertDoesNotThrow(() -> discoveryService.startScan());
     }
+
+    @Test
+    @DisplayName("Camera discovery does not expose its device key")
+    void cameraDiscoveryDoesNotExposeDeviceKey() throws Exception {
+        JsonObject camera = com.google.gson.JsonParser.parseString("""
+                {"deviceid":"camera", "name":"Camera", "brandName":"SONOFF",
+                 "productModel":"CAM-C44HE", "devicekey":"secret-test-key", "extra":{"uiid":279},
+                 "params":{}}
+                """).getAsJsonObject();
+        JsonObject other = camera.deepCopy();
+        other.addProperty("deviceid", "other");
+        other.getAsJsonObject("extra").addProperty("uiid", 1);
+        List<DiscoveryResult> captured = new ArrayList<>();
+        SonoffDiscoveryService service = new SonoffDiscoveryService() {
+            @Override
+            public List<JsonObject> createCache(List<Thing> things) {
+                return List.of(camera, other);
+            }
+
+            @Override
+            protected void thingDiscovered(DiscoveryResult result) {
+                captured.add(result);
+            }
+        };
+        service.setThingHandler(mockAccountHandler);
+        java.lang.reflect.Field schedulerField = service.getClass().getSuperclass().getSuperclass()
+                .getDeclaredField("scheduler");
+        schedulerField.setAccessible(true);
+        schedulerField.set(service, mockScheduler);
+
+        service.startScan();
+        org.mockito.ArgumentCaptor<Runnable> task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        verify(mockScheduler).schedule(task.capture(), eq(0L), eq(TimeUnit.SECONDS));
+        task.getValue().run();
+
+        assertEquals(2, captured.size());
+        DiscoveryResult result = captured.get(0);
+        assertEquals(new ThingUID(SonoffBindingConstants.THING_TYPE_279, accountThingUID, "camera"),
+                result.getThingUID());
+        assertFalse(result.getProperties().containsValue("secret-test-key"));
+        assertFalse(result.getProperties().containsKey("Device Key"));
+        assertEquals("secret-test-key", captured.get(1).getProperties().get("Device Key"));
+    }
 }

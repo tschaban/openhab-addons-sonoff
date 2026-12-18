@@ -175,6 +175,8 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
             case "168":
             case "243":
                 return new SonoffZigbeeBridgeHandler((Bridge) thing);
+            case "279":
+                return new SonoffCameraBridgeHandler((Bridge) thing);
             case "195":
                 return new SonoffNsPanelProHandler((Bridge) thing);
             case "278":

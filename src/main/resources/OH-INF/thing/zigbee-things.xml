@@ -121,6 +121,76 @@
 		</config-description>
 	</bridge-type>
 
+	<bridge-type id="279">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="account"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF CAM Outdoor DUO</label>
+		<description>CAM-C44HE camera. Zigbee gateway support is experimental and requires device testing.</description>
+		<channels>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="cameraProfiles" typeId="camera-profiles"/>
+			<channel id="ptzControl" typeId="camera-ptz"/>
+			<channel id="fixedStream" typeId="camera-live-preview">
+				<label>Fixed Lens Live Preview</label>
+			</channel>
+			<channel id="ptzStream" typeId="camera-live-preview">
+				<label>PTZ Lens Live Preview</label>
+			</channel>
+			<channel id="motion" typeId="camera-detection">
+				<label>Motion Detection</label>
+			</channel>
+			<channel id="person" typeId="camera-detection">
+				<label>Person Detection</label>
+			</channel>
+			<channel id="vehicle" typeId="camera-detection">
+				<label>Vehicle Detection</label>
+			</channel>
+			<channel id="animal" typeId="camera-detection">
+				<label>Animal Detection</label>
+			</channel>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">CAM-C44HE</property>
+			<property name="url">https://sonoff.tech/en-us/products/sonoff-cam-outdoor-duo-dual-lens-outdoor-smart-security-camera-hub-cam-c44he</property>
+		</properties>
+		<representation-property>deviceid</representation-property>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID (found in eWeLink app)</description>
+			</parameter>
+			<parameter name="cameraIp" type="text" required="false">
+				<label>Camera IPv4 Address</label>
+				<description>Optional address for ONVIF discovery when not reported by eWeLink.</description>
+			</parameter>
+			<parameter name="onvifService" type="text" required="false">
+				<label>ONVIF Device Service URL</label>
+				<description>Optional override for ONVIF discovery, without credentials.</description>
+			</parameter>
+			<parameter name="onvifUser" type="text" required="false">
+				<label>ONVIF Username</label>
+				<context>password</context>
+			</parameter>
+			<parameter name="onvifPassword" type="text" required="false">
+				<label>ONVIF Password</label>
+				<context>password</context>
+			</parameter>
+			<parameter name="ptzProfile" type="text" required="false">
+				<label>PTZ Lens Profile Token</label>
+				<description>Optional override if the PTZ profile cannot be identified automatically.</description>
+			</parameter>
+			<parameter name="ffmpegLocation" type="text" required="false">
+				<label>FFmpeg Install Location</label>
+				<description>Full path to FFmpeg installed on the openHAB host. Live previews use this executable. Leave empty to
+					disable previews.</description>
+				<default>/usr/bin/ffmpeg</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
 	<bridge-type id="66">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="account"/>
@@ -192,6 +262,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Motion Sensor</label>
 		<description>Models: First version</description>
@@ -217,6 +288,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Temperature and Humidity Sensor</label>
 		<description>Model: SNZB-02 (1st version)</description>
@@ -243,6 +315,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Motion Sensor</label>
 		<description>Model: SNZB-03P</description>
@@ -270,6 +343,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Door and Window Sensor</label>
 		<description>Models: SNZB-04P, SNZB-04PR2</description>
@@ -298,6 +372,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Single Relay Switch</label>
 		<description>Model: ZBMINIR2</description>
@@ -324,6 +399,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Temperature and Humidity Sensor</label>
 		<description>Models: SNZB-02P, SNZB-02D</description>
@@ -350,6 +426,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Dual Channel Switch (No Neutral Wire)</label>
 		<description>Model: MINI-ZB2GS-L (MINI Duo L 2-Gang Zigbee Smart Switch with No Neutral Wire)</description>
@@ -389,6 +466,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Temperature and Humidity Sensor with Display</label>
 		<description>Model: SNZB-02DR2 (Zigbee Bluetooth Temperature and Humidity Sensor with 3.6 LCD Display)</description>
@@ -425,6 +503,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Dual Channel Switch</label>
 		<description>Model: MINI-ZB2GS (MINI Duo 2-Gang Zigbee Smart Switch)</description>
@@ -463,6 +542,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Wireless Switch</label>
 		<description>Model: SNZB-01P</description>
@@ -507,4 +587,27 @@
 		</config-description>
 	</thing-type>
 
+	<channel-type id="camera-profiles">
+		<item-type>String</item-type>
+		<label>ONVIF Profiles</label>
+		<description>Discovered profile tokens and names for lens selection.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="camera-detection">
+		<item-type>Switch</item-type>
+		<label>Camera Detection</label>
+		<description>ONVIF detection state; available event types depend on camera support.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="camera-live-preview">
+		<item-type>String</item-type>
+		<label>Live Camera Preview</label>
+		<description>Relative URL for an MJPEG live preview served by openHAB.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="camera-ptz">
+		<item-type>String</item-type>
+		<label>PTZ Control</label>
+		<description>Send UP, DOWN, LEFT, RIGHT or STOP.</description>
+	</channel-type>
 </thing:thing-descriptions>
