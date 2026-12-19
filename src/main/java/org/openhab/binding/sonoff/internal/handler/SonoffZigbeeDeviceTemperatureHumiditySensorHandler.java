@@ -16,13 +16,16 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
-import org.openhab.core.types.*;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 
 /**
  * The {@link SonoffZigbeeDeviceTemperatureHumiditySensorHandler} is responsible for updates and handling commands
  * to/from Zigbee Devices
  *
  * @author David Murton - Initial contribution
+ * @author tschaban/SmartnyDom - Refresh linked sensor channels from cached state
  */
 @NonNullByDefault
 public class SonoffZigbeeDeviceTemperatureHumiditySensorHandler extends SonoffBaseZigbeeHandler {
@@ -33,28 +36,43 @@ public class SonoffZigbeeDeviceTemperatureHumiditySensorHandler extends SonoffBa
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
+        SonoffAccountHandler current = account;
+        if (command != RefreshType.REFRESH || current == null || "local".equals(current.getMode())) {
+            return;
+        }
+
+        SonoffDeviceState state = current.getState(deviceid);
+        if (state != null) {
+            publishChannel(channelUID, state);
+        }
     }
 
     @Override
     public void updateDevice(SonoffDeviceState newDevice) {
-        // Battery and trigger time
-        updateState("battery", newDevice.getParameters().getBatteryLevel());
-        updateState("trigTime", newDevice.getParameters().getTrigTime());
-        // Current temperature and humidity
-        updateState("temperature", newDevice.getParameters().getTemperature());
-        updateState("humidity", newDevice.getParameters().getHumidity());
-        // Temperature statistics (UUID 7038)
-        updateState("temperatureMax", newDevice.getParameters().getTemperatureMax());
-        updateState("temperatureMin", newDevice.getParameters().getTemperatureMin());
-        updateState("temperatureAvg", newDevice.getParameters().getTemperatureAvg());
-        // Humidity statistics (UUID 7038)
-        updateState("humidityMax", newDevice.getParameters().getHumidityMax());
-        updateState("humidityMin", newDevice.getParameters().getHumidityMin());
-        updateState("humidityAvg", newDevice.getParameters().getHumidityAvg());
-        // Connections
         this.cloud = newDevice.getCloud();
-        updateState("cloudOnline", this.cloud ? new StringType("Connected") : new StringType("Disconnected"));
+        getThing().getChannels().forEach(channel -> publishChannel(channel.getUID(), newDevice));
         updateStatus();
+    }
+
+    private void publishChannel(ChannelUID channelUID, SonoffDeviceState device) {
+        SonoffDeviceStateParameters parameters = device.getParameters();
+        State state = switch (channelUID.getId()) {
+            case "battery" -> parameters.getBatteryLevel();
+            case "trigTime" -> parameters.getTrigTime();
+            case "temperature" -> parameters.getTemperature();
+            case "humidity" -> parameters.getHumidity();
+            case "temperatureMax" -> parameters.getTemperatureMax();
+            case "temperatureMin" -> parameters.getTemperatureMin();
+            case "temperatureAvg" -> parameters.getTemperatureAvg();
+            case "humidityMax" -> parameters.getHumidityMax();
+            case "humidityMin" -> parameters.getHumidityMin();
+            case "humidityAvg" -> parameters.getHumidityAvg();
+            case "cloudOnline" -> new StringType(device.getCloud() ? "Connected" : "Disconnected");
+            default -> null;
+        };
+        if (state != null) {
+            updateState(channelUID, state);
+        }
     }
 
     @Override

@@ -13,10 +13,18 @@
 package org.openhab.binding.sonoff.internal.connection;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -37,6 +45,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -53,6 +62,7 @@ public class SonoffApiConnection {
     private final Gson gson;
     private final HttpClient httpClient;
     private final SonoffApiConnectionListener listener;
+    private final AtomicLong deviceRequestGeneration = new AtomicLong();
 
     private String apiKey = "";
     private String at = "";
@@ -130,7 +140,7 @@ public class SonoffApiConnection {
     private Boolean updateLogin() {
         String url = this.baseUrl + "/v2/user/login";
         ApiLoginRequest request = new ApiLoginRequest(this.email, this.password, this.countryCode);
-        logger.debug("Api Login Request:{}", gson.toJson(request));
+        logger.debug("Sending API login request");
         try {
             String authorization = "Sign "
                     + new SonoffCommandMessageEncryptionUtilities().getAuthMac(this.appSecret, gson.toJson(request));
@@ -142,7 +152,7 @@ public class SonoffApiConnection {
                     .headers(headers -> headers.put("Authorization", authorization)).method("POST")
                     .body(new StringRequestContent("application/json", gson.toJson(request))).send();
             if (contentResponse != null) {
-                logger.debug("Api Login Response:{}", contentResponse.getContentAsString());
+                logger.debug("API login response received");
                 JsonObject loginResponse = gson.fromJson(contentResponse.getContentAsString(), JsonObject.class);
                 if (loginResponse != null) {
                     JsonElement error = loginResponse.get("error");
@@ -216,17 +226,13 @@ public class SonoffApiConnection {
     }
 
     public String createCache() throws IOException, InterruptedException, TimeoutException, ExecutionException {
-        GeneralRequest request = new GeneralRequest(this.appId);
-        logger.debug("Api Cache Request:{}", gson.toJson(request));
-        String url = this.baseUrl + "/v2/device/thing";
-        ContentResponse contentResponse = httpClient.newRequest(url)
-                .headers(headers -> headers.put("Authorization", "Bearer " + this.at))
-                .headers(headers -> headers.put("Content-Type", "application/json"))
-                .headers(headers -> headers.put("X-CK-Appid", this.appId))
-                .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce())).method("GET")
-                .send();
-        logger.debug("Api Cache response:{}", contentResponse.getContentAsString());
-        return contentResponse.getContentAsString();
+        CompletableFuture<JsonObject> request = fetchAllHomes(deviceRequestGeneration.get());
+        try {
+            return gson.toJson(request.get(180, TimeUnit.SECONDS));
+        } catch (InterruptedException | TimeoutException e) {
+            request.cancel(true);
+            throw e;
+        }
     }
 
     public String getDeviceCache(String deviceid) throws InterruptedException, TimeoutException, ExecutionException {
@@ -247,35 +253,182 @@ public class SonoffApiConnection {
     }
 
     public void getDevices() {
-        GeneralRequest request = new GeneralRequest(this.appId);
-        logger.debug("Api Devices Request:{}", gson.toJson(request));
-        String url = this.baseUrl + "/v2/device/thing";
-        httpClient.newRequest(url).headers(headers -> headers.put("Authorization", "Bearer " + this.at))
+        long generation = deviceRequestGeneration.get();
+        fetchAllHomes(generation).whenComplete((response, failure) -> {
+            if (generation != deviceRequestGeneration.get()) {
+                return;
+            }
+            if (failure != null) {
+                logger.warn("Unable to refresh cloud device list");
+            } else {
+                listener.apiMessage(response, generation);
+            }
+        });
+    }
+
+    public void invalidateDeviceRequests() {
+        deviceRequestGeneration.incrementAndGet();
+    }
+
+    public boolean isDeviceRequestCurrent(long generation) {
+        return generation == deviceRequestGeneration.get();
+    }
+
+    private CompletableFuture<JsonObject> getJson(String path, long generation) {
+        CompletableFuture<JsonObject> result = new CompletableFuture<>();
+        if (generation != deviceRequestGeneration.get()) {
+            result.completeExceptionally(new IOException("Cloud request was cancelled"));
+            return result;
+        }
+        httpClient.newRequest(baseUrl + path).headers(headers -> headers.put("Authorization", "Bearer " + at))
                 .headers(headers -> headers.put("Content-Type", "application/json"))
-                .headers(headers -> headers.put("X-CK-Appid", this.appId))
-                .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce())).method("GET")
-                .send(new BufferingResponseListener(8 * 1024 * 1024) {
+                .headers(headers -> headers.put("X-CK-Appid", appId))
+                .headers(headers -> headers.put("X-CK-Nonce", SonoffCommandMessageUtilities.getNonce()))
+                .timeout(15, TimeUnit.SECONDS).method("GET").send(new BufferingResponseListener(8 * 1024 * 1024) {
                     @Override
-                    public void onComplete(@Nullable Result result) {
-                        if (!result.isFailed()) {
-                            byte[] responseContent = getContent();
-                            String response = new String(responseContent, StandardCharsets.UTF_8);
-                            logger.debug("Api Devices response:{}", response);
-                            JsonObject responseObject = gson.fromJson(response, JsonObject.class);
-                            if (responseObject != null) {
-                                Integer error = responseObject.get("error").getAsInt();
-                                if (!error.equals(0)) {
-                                    processError(error, responseObject.get("msg").getAsString());
-                                } else {
-                                    listener.apiMessage(responseObject);
-                                }
+                    public void onComplete(@Nullable Result response) {
+                        if (generation != deviceRequestGeneration.get()) {
+                            result.completeExceptionally(new IOException("Cloud request was cancelled"));
+                            return;
+                        }
+                        if (response == null || response.isFailed() || response.getResponse().getStatus() != 200) {
+                            result.completeExceptionally(new IOException("Cloud request failed"));
+                            return;
+                        }
+                        try {
+                            JsonObject body = gson.fromJson(new String(getContent(), StandardCharsets.UTF_8),
+                                    JsonObject.class);
+                            if (body == null || !body.has("error")) {
+                                throw new IOException("Cloud request returned an error");
                             }
+                            int error = body.get("error").getAsInt();
+                            if (error != 0) {
+                                if (path.startsWith("/v2/device/thing")) {
+                                    JsonElement message = body.get("msg");
+                                    processError(error,
+                                            message != null && message.isJsonPrimitive() ? message.getAsString()
+                                                    : "Cloud request failed");
+                                }
+                                throw new IOException("Cloud request returned an error");
+                            }
+                            result.complete(body);
+                        } catch (RuntimeException | IOException e) {
+                            result.completeExceptionally(e);
                         }
                     }
                 });
+        return result;
+    }
+
+    private CompletableFuture<JsonObject> fetchAllHomes(long generation) {
+        return getJson("/v2/family", generation).handle((body, failure) -> {
+            List<String> homes = new ArrayList<>();
+            try {
+                if (failure == null) {
+                    for (JsonElement family : body.getAsJsonObject("data").getAsJsonArray("familyList")) {
+                        try {
+                            String id = family.getAsJsonObject().get("id").getAsString();
+                            if (!id.isBlank() && !homes.contains(id)) {
+                                homes.add(id);
+                            }
+                        } catch (RuntimeException e) {
+                            logger.warn("Skipping malformed home entry");
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                homes.clear();
+            }
+            if (homes.isEmpty()) {
+                logger.debug("Family list unavailable or empty; fetching the active home");
+                homes.add("");
+            }
+            return homes;
+        }).thenCompose(homes -> {
+            JsonArray things = new JsonArray();
+            Set<String> seen = new HashSet<>();
+            CompletableFuture<Boolean> chain = CompletableFuture.completedFuture(false);
+            for (String home : homes) {
+                chain = chain
+                        .thenCompose(any -> fetchHomePage(home, -9999999, things, seen, new HashSet<>(), 0, generation)
+                                .handle((success, failure) -> {
+                                    if (failure != null) {
+                                        logger.warn(
+                                                "Could not retrieve all devices in one home; retaining available results");
+                                        return any;
+                                    }
+                                    if (!success) {
+                                        logger.warn(
+                                                "Device list contained malformed entries; retaining available results");
+                                    }
+                                    return any || success;
+                                }));
+            }
+            return chain.thenApply(any -> {
+                if (!any && things.isEmpty()) {
+                    throw new IllegalStateException("No home could be retrieved");
+                }
+                JsonObject data = new JsonObject();
+                data.add("thingList", things);
+                data.addProperty("total", things.size());
+                JsonObject response = new JsonObject();
+                response.addProperty("error", 0);
+                response.add("data", data);
+                return response;
+            });
+        });
+    }
+
+    private CompletableFuture<Boolean> fetchHomePage(String home, int index, JsonArray things, Set<String> seen,
+            Set<Integer> cursors, int pages, long generation) {
+        if (pages >= 1000 || !cursors.add(index)) {
+            return CompletableFuture.failedFuture(new IOException("Cloud pagination did not advance"));
+        }
+        String path = "/v2/device/thing?num=30&beginIndex=" + index
+                + (home.isEmpty() ? "" : "&familyid=" + URLEncoder.encode(home, StandardCharsets.UTF_8));
+        return getJson(path, generation).thenCompose(response -> {
+            JsonObject data = response.getAsJsonObject("data");
+            JsonArray page = data.getAsJsonArray("thingList");
+            boolean malformed = false;
+            for (JsonElement element : page) {
+                try {
+                    JsonObject item = element.getAsJsonObject();
+                    JsonObject itemData = item.getAsJsonObject("itemData");
+                    JsonElement itemType = item.get("itemType");
+                    if (itemData == null || itemType == null || !itemType.isJsonPrimitive()
+                            || !itemType.getAsJsonPrimitive().isNumber()) {
+                        throw new IllegalArgumentException("Malformed item");
+                    }
+                    JsonElement id = itemData.get("deviceid");
+                    String key = id == null || id.isJsonNull() ? item.toString() : id.getAsString();
+                    if (seen.add(key)) {
+                        things.add(item);
+                    }
+                } catch (RuntimeException e) {
+                    malformed = true;
+                }
+            }
+            if (page.isEmpty()) {
+                return CompletableFuture.completedFuture(true);
+            }
+            JsonElement cursor = page.get(page.size() - 1).getAsJsonObject().get("index");
+            if (cursor == null || !cursor.isJsonPrimitive() || !cursor.getAsJsonPrimitive().isNumber()) {
+                return CompletableFuture.failedFuture(new IOException("Cloud pagination cursor is invalid"));
+            }
+            int next;
+            try {
+                next = cursor.getAsBigDecimal().intValueExact();
+            } catch (ArithmeticException | NumberFormatException e) {
+                return CompletableFuture.failedFuture(new IOException("Cloud pagination cursor is invalid", e));
+            }
+            boolean pageComplete = !malformed;
+            return fetchHomePage(home, next, things, seen, cursors, pages + 1, generation)
+                    .thenApply(remainingComplete -> pageComplete && remainingComplete);
+        });
     }
 
     public void getDevice(String deviceid) {
+        long generation = deviceRequestGeneration.get();
         ThingList request = new ThingList();
         Things thing = new Things();
         thing.setItemType(1);
@@ -291,8 +444,11 @@ public class SonoffApiConnection {
                 .send(new Response.Listener() {
                     @Override
                     public void onContent(@Nullable Response contentResponse, @Nullable ByteBuffer buffer) {
+                        if (generation != deviceRequestGeneration.get()) {
+                            return;
+                        }
                         String response = StandardCharsets.UTF_8.decode(buffer).toString();
-                        logger.debug("Api Device request for {} returned {}", deviceid, response);
+                        logger.debug("API device response received");
                         // ThingResponse response = gson.fromJson(string, ThingResponse.class);
                         JsonObject responseObject = gson.fromJson(response, JsonObject.class);
                         if (responseObject != null) {
@@ -300,7 +456,7 @@ public class SonoffApiConnection {
                             if (!error.equals(0)) {
                                 processError(error, responseObject.get("msg").getAsString());
                             } else {
-                                listener.apiMessage(responseObject);
+                                listener.apiMessage(responseObject, generation);
                             }
                         }
                     }

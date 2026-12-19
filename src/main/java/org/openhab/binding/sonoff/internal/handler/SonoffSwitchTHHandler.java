@@ -16,6 +16,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage;
 import org.openhab.binding.sonoff.internal.dto.commands.SLed;
 import org.openhab.binding.sonoff.internal.dto.commands.SingleSwitch;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -50,6 +51,9 @@ public class SonoffSwitchTHHandler extends SonoffBaseDeviceHandler {
                     singleSwitch.setSwitch(command.toString().toLowerCase());
                     message = new SonoffCommandMessage("switch", this.deviceid, isLocalOut ? true : false,
                             singleSwitch);
+                    if (command instanceof OnOffType) {
+                        message.withRelayVerification();
+                    }
                     break;
                 case "sled":
                     SLed sled = new SLed();

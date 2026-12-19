@@ -18,6 +18,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
 /**
@@ -27,6 +28,14 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 class WebsocketRequestTest {
+
+    @Test
+    void sharedDeviceUpdateUsesOwnerAndSessionKeys() {
+        WebsocketRequest request = new WebsocketRequest(1L, "owner-key", "session-key", "device", new JsonObject());
+        JsonObject json = new Gson().toJsonTree(request).getAsJsonObject();
+        assertEquals("owner-key", json.get("apikey").getAsString());
+        assertEquals("session-key", json.get("selfApikey").getAsString());
+    }
 
     @Test
     @DisplayName("WebsocketRequest: Should create login request with all parameters")

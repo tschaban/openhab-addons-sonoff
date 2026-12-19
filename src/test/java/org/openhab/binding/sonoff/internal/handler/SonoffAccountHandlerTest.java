@@ -110,6 +110,10 @@ class SonoffAccountHandlerTest {
         accountConfig.accessmode = "cloud";
 
         // Setup scheduler mocks
+        lenient().doAnswer(invocation -> {
+            invocation.getArgument(0, Runnable.class).run();
+            return null;
+        }).when(mockScheduler).execute(any(Runnable.class));
         lenient().when(
                 mockScheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
                 .thenAnswer(invocation -> mockScheduledFuture);

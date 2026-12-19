@@ -25,6 +25,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.openhab.binding.sonoff.internal.handler.SonoffTrvzbHandler;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
@@ -51,6 +53,9 @@ class SonoffHandlerFactoryTest {
 
     @Mock
     private HttpClientFactory httpClientFactory;
+
+    @Mock
+    private TimeZoneProvider timeZoneProvider;
 
     @Mock
     private WebSocketClient webSocketClient;
@@ -80,7 +85,7 @@ class SonoffHandlerFactoryTest {
         when(mockBundle.getVersion()).thenReturn(mockVersion);
 
         // Create factory instance
-        factory = new SonoffHandlerFactory(webSocketFactory, httpClientFactory, mockBundleContext);
+        factory = new SonoffHandlerFactory(webSocketFactory, httpClientFactory, mockBundleContext, timeZoneProvider);
     }
 
     @Test
@@ -480,7 +485,7 @@ class SonoffHandlerFactoryTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "1770", "7014" })
+    @ValueSource(strings = { "1770", "7014", "7062" })
     @DisplayName("Should create SonoffZigbeeDeviceTemperatureHumiditySensorHandler for temperature sensor types")
     void testCreateHandler_TemperatureSensors(String deviceId) {
         // Setup
@@ -491,6 +496,7 @@ class SonoffHandlerFactoryTest {
         ThingHandler handler = factory.createHandler(mockThing);
 
         // Verify
+        assertTrue(factory.supportsThingType(thingType));
         assertNotNull(handler);
         assertEquals("SonoffZigbeeDeviceTemperatureHumiditySensorHandler", handler.getClass().getSimpleName());
     }
@@ -669,5 +675,27 @@ class SonoffHandlerFactoryTest {
 
         // Note: In OpenHAB framework, supportsThingType() is the proper gatekeeper
         // createHandler() is only called for supported thing types
+    }
+
+    @Test
+    @DisplayName("Camera bridge uses a Zigbee-compatible handler")
+    void testCreateCameraBridgeHandler() {
+        when(mockBridge.getThingTypeUID()).thenReturn(SonoffBindingConstants.THING_TYPE_279);
+        ThingHandler handler = factory.createHandler(mockBridge);
+        assertInstanceOf(org.openhab.binding.sonoff.internal.handler.SonoffCameraBridgeHandler.class, handler);
+        assertInstanceOf(org.openhab.binding.sonoff.internal.handler.SonoffZigbeeBridgeHandler.class, handler);
+        assertTrue(factory.supportsThingType(SonoffBindingConstants.THING_TYPE_279));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 7017, 7049, 7050 })
+    void registersAndCreatesDiscoverableThermostatHandler(int uiid) {
+        ThingTypeUID type = new ThingTypeUID("sonoff", Integer.toString(uiid));
+        when(mockThing.getThingTypeUID()).thenReturn(type);
+
+        assertTrue(factory.supportsThingType(type));
+        assertTrue(SonoffBindingConstants.DISCOVERABLE_THING_TYPE_UIDS.contains(type));
+        assertEquals(type, SonoffBindingConstants.createZigbeeMap().get(uiid));
+        assertInstanceOf(SonoffTrvzbHandler.class, factory.createHandler(mockThing));
     }
 }

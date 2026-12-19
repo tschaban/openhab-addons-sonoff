@@ -22,6 +22,7 @@ import org.openhab.binding.sonoff.internal.config.DeviceConfig;
 import org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch;
 import org.openhab.binding.sonoff.internal.dto.commands.SLed;
 import org.openhab.binding.sonoff.internal.dto.commands.UiActive;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -131,6 +132,9 @@ public class SonoffSwitchWS01Handler extends SonoffBaseDeviceHandler {
                     multiSwitch.getSwitches().add(newSwitch);
                     message = new SonoffCommandMessage("switches", this.deviceid, isLocalOut ? true : false,
                             multiSwitch);
+                    if (command instanceof OnOffType) {
+                        message.withRelayVerification();
+                    }
                     break;
                 case "sled":
                     SLed sled = new SLed();

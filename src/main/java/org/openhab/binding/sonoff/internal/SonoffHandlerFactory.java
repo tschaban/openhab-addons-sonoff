@@ -30,10 +30,12 @@ import org.openhab.binding.sonoff.internal.handler.*;
 import org.openhab.binding.sonoff.internal.handler.SonoffAccountHandler;
 import org.openhab.binding.sonoff.internal.handler.SonoffRfBridgeHandler;
 import org.openhab.binding.sonoff.internal.handler.SonoffRfDeviceHandler;
+import org.openhab.binding.sonoff.internal.handler.SonoffTrvzbHandler;
 import org.openhab.binding.sonoff.internal.handler.SonoffZigbeeBridgeHandler;
 import org.openhab.binding.sonoff.internal.handler.SonoffZigbeeButtonHandler;
 import org.openhab.binding.sonoff.internal.handler.SonoffZigbeeDeviceMotionSensorHandler;
 import org.openhab.binding.sonoff.internal.handler.SonoffZigbeeDeviceTemperatureHumiditySensorHandler;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
@@ -65,6 +67,7 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
     private final Logger logger = LoggerFactory.getLogger(SonoffHandlerFactory.class);
     private final WebSocketClient websocketClient;
     private final HttpClient httpClient;
+    private final TimeZoneProvider timeZoneProvider;
 
     @Override
     public boolean supportsThingType(ThingTypeUID thingTypeUID) {
@@ -73,9 +76,11 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
 
     @Activate
     public SonoffHandlerFactory(final @Reference WebSocketFactory webSocketFactory,
-            final @Reference HttpClientFactory httpClientFactory, BundleContext bundleContext) {
+            final @Reference HttpClientFactory httpClientFactory, BundleContext bundleContext,
+            final @Reference TimeZoneProvider timeZoneProvider) {
         this.websocketClient = webSocketFactory.getCommonWebSocketClient();
         this.httpClient = httpClientFactory.getCommonHttpClient();
+        this.timeZoneProvider = timeZoneProvider;
 
         // Log binding version on activation
         String customVersion = readVersionFromXml();
@@ -175,6 +180,8 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
             case "168":
             case "243":
                 return new SonoffZigbeeBridgeHandler((Bridge) thing);
+            case "279":
+                return new SonoffCameraBridgeHandler((Bridge) thing);
             case "195":
                 return new SonoffNsPanelProHandler((Bridge) thing);
             case "278":
@@ -200,6 +207,7 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
             case "1770":
             case "7014": // SNZB-02P
             case "7038": // SNZB-02DR2
+            case "7062": // SNZB-02UL
                 return new SonoffZigbeeDeviceTemperatureHumiditySensorHandler(thing);
             case "2026":
                 return new SonoffZigbeeDeviceMotionSensorHandler(thing);
@@ -217,6 +225,10 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
                 return new SonoffZigbeeContactSensorHandler(thing);
             case "7010":
                 return new SonoffZigbeeSwitchSingleHandler(thing);
+            case "7017":
+            case "7049":
+            case "7050":
+                return new SonoffTrvzbHandler(thing, timeZoneProvider::getTimeZone);
             case "7029":
             case "7040":
                 return new SonoffZigbeeSwitchMultiHandler(thing);

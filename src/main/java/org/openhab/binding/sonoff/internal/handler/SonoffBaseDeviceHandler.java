@@ -21,6 +21,7 @@ import org.openhab.binding.sonoff.internal.SonoffBindingConstants;
 import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage;
 import org.openhab.binding.sonoff.internal.config.DeviceConfig;
 import org.openhab.binding.sonoff.internal.dto.commands.SLed;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -43,14 +44,14 @@ public abstract class SonoffBaseDeviceHandler extends BaseThingHandler implement
 
     private final Logger logger = LoggerFactory.getLogger(SonoffBaseDeviceHandler.class);
 
-    protected Boolean cloud = false;
+    protected volatile Boolean cloud = false;
     protected Boolean local = false;
     protected Boolean isLocalIn = false;
     protected Boolean isLocalOut = false;
     protected String deviceid = "";
     boolean taskStarted = false;
 
-    protected @Nullable SonoffAccountHandler account;
+    protected volatile @Nullable SonoffAccountHandler account;
     protected final Map<String, SonoffRfDeviceListener> rfListeners = new HashMap<>();
 
     public SonoffBaseDeviceHandler(Thing thing) {
@@ -201,6 +202,30 @@ public abstract class SonoffBaseDeviceHandler extends BaseThingHandler implement
         } else {
             logger.debug("Couldn't send Command {} with parameters {} as the bridge returned null",
                     message.getCommand(), message.getParams());
+        }
+    }
+
+    @Override
+    public void updateRelayVerification(int outlet, String status) {
+        String channel = getThing().getChannel("commandStatus") != null ? "commandStatus" : "commandStatus" + outlet;
+        if (getThing().getChannel(channel) != null) {
+            updateState(channel, new StringType(status));
+        }
+    }
+
+    @Override
+    public void updateVerifiedRelay(SonoffDeviceState state, int outlet) {
+        String channel = getThing().getChannel("switch") != null ? "switch" : "switch" + outlet;
+        if (getThing().getChannel(channel) == null) {
+            return;
+        }
+        switch (outlet) {
+            case 0 -> updateState(channel, state.getParameters().getSwitch0());
+            case 1 -> updateState(channel, state.getParameters().getSwitch1());
+            case 2 -> updateState(channel, state.getParameters().getSwitch2());
+            case 3 -> updateState(channel, state.getParameters().getSwitch3());
+            default -> {
+            }
         }
     }
 

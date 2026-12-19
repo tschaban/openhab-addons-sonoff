@@ -34,6 +34,7 @@ import org.slf4j.LoggerFactory;
  * see the device documentation: docs/SUPPORTED_DEVICES.md
  *
  * @author David Murton - Initial contribution
+ * @author tschaban/SmartnyDom - Register SNZB-02UL
  */
 @NonNullByDefault
 public class SonoffBindingConstants {
@@ -229,6 +230,9 @@ public class SonoffBindingConstants {
      */
     public static final ThingTypeUID THING_TYPE_278 = new ThingTypeUID(BINDING_ID, "278");
 
+    /** CAM Outdoor DUO: dual-lens camera with Zigbee gateway */
+    public static final ThingTypeUID THING_TYPE_279 = new ThingTypeUID(BINDING_ID, "279");
+
     /** Zigbee Bridge: ZB Bridge (original) */
     public static final ThingTypeUID THING_TYPE_66 = new ThingTypeUID(BINDING_ID, "66");
 
@@ -255,6 +259,7 @@ public class SonoffBindingConstants {
         zigbeeBridgeTypes.put(195, THING_TYPE_195);
         zigbeeBridgeTypes.put(243, THING_TYPE_243);
         zigbeeBridgeTypes.put(278, THING_TYPE_278);
+        zigbeeBridgeTypes.put(279, THING_TYPE_279);
 
         return Collections.unmodifiableMap(zigbeeBridgeTypes);
     }
@@ -310,6 +315,9 @@ public class SonoffBindingConstants {
     /** Zigbee single relay switch: ZBMINIR2 */
     public static final ThingTypeUID THING_TYPE_7010 = new ThingTypeUID(BINDING_ID, "7010");
 
+    /** Zigbee thermostatic radiator valve: TRVZB */
+    public static final ThingTypeUID THING_TYPE_7017 = new ThingTypeUID(BINDING_ID, "7017");
+
     /** Zigbee dual channel switch with neutral wire: MINI-ZB2GS-L */
     public static final ThingTypeUID THING_TYPE_7029 = new ThingTypeUID(BINDING_ID, "7029");
 
@@ -318,6 +326,15 @@ public class SonoffBindingConstants {
 
     /** Zigbee dual channel switch: MINI-ZB2GS */
     public static final ThingTypeUID THING_TYPE_7040 = new ThingTypeUID(BINDING_ID, "7040");
+
+    /** Zigbee thermostatic radiator valve Gen2: TRV-ZBT */
+    public static final ThingTypeUID THING_TYPE_7049 = new ThingTypeUID(BINDING_ID, "7049");
+
+    /** Zigbee smart thermostat: TP-WGZBA */
+    public static final ThingTypeUID THING_TYPE_7050 = new ThingTypeUID(BINDING_ID, "7050");
+
+    /** Zigbee temperature/humidity sensor with E-Ink display: SNZB-02UL */
+    public static final ThingTypeUID THING_TYPE_7062 = new ThingTypeUID(BINDING_ID, "7062");
 
     // Switches and lights
     /** Zigbee single channel switch */
@@ -386,7 +403,7 @@ public class SonoffBindingConstants {
             THING_TYPE_268, THING_TYPE_275, THING_TYPE_276,
 
             // Zigbee bridges
-            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278,
+            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278, THING_TYPE_279,
 
             // 433MHz RF bridge
             THING_TYPE_28,
@@ -396,8 +413,9 @@ public class SonoffBindingConstants {
 
             // Zigbee devices
             THING_TYPE_1770, THING_TYPE_2026, THING_TYPE_7000, THING_TYPE_7002, THING_TYPE_7003, THING_TYPE_7010,
-            THING_TYPE_7014, THING_TYPE_7029, THING_TYPE_7038, THING_TYPE_7040, THING_TYPE_ZCONTACT, THING_TYPE_ZWATER,
-            THING_TYPE_ZLIGHT, THING_TYPE_ZSWITCH1, THING_TYPE_ZSWITCH2, THING_TYPE_ZSWITCH3, THING_TYPE_ZSWITCH4,
+            THING_TYPE_7014, THING_TYPE_7017, THING_TYPE_7029, THING_TYPE_7038, THING_TYPE_7040, THING_TYPE_7049,
+            THING_TYPE_7050, THING_TYPE_7062, THING_TYPE_ZCONTACT, THING_TYPE_ZWATER, THING_TYPE_ZLIGHT,
+            THING_TYPE_ZSWITCH1, THING_TYPE_ZSWITCH2, THING_TYPE_ZSWITCH3, THING_TYPE_ZSWITCH4,
 
             // 433MHz RF devices
             THING_TYPE_RF1, THING_TYPE_RF2, THING_TYPE_RF3, THING_TYPE_RF4, THING_TYPE_RF6
@@ -426,7 +444,7 @@ public class SonoffBindingConstants {
             THING_TYPE_268, THING_TYPE_275, THING_TYPE_276,
 
             // Zigbee bridges
-            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278,
+            THING_TYPE_66, THING_TYPE_168, THING_TYPE_195, THING_TYPE_243, THING_TYPE_278, THING_TYPE_279,
 
             // 433MHz RF bridge
             THING_TYPE_28,
@@ -436,8 +454,9 @@ public class SonoffBindingConstants {
 
             // Zigbee devices
             THING_TYPE_1770, THING_TYPE_2026, THING_TYPE_7000, THING_TYPE_7002, THING_TYPE_7003, THING_TYPE_7010,
-            THING_TYPE_7014, THING_TYPE_7029, THING_TYPE_7038, THING_TYPE_7040, THING_TYPE_ZCONTACT, THING_TYPE_ZWATER,
-            THING_TYPE_ZLIGHT, THING_TYPE_ZSWITCH1, THING_TYPE_ZSWITCH2, THING_TYPE_ZSWITCH3, THING_TYPE_ZSWITCH4,
+            THING_TYPE_7014, THING_TYPE_7017, THING_TYPE_7029, THING_TYPE_7038, THING_TYPE_7040, THING_TYPE_7049,
+            THING_TYPE_7050, THING_TYPE_7062, THING_TYPE_ZCONTACT, THING_TYPE_ZWATER, THING_TYPE_ZLIGHT,
+            THING_TYPE_ZSWITCH1, THING_TYPE_ZSWITCH2, THING_TYPE_ZSWITCH3, THING_TYPE_ZSWITCH4,
 
             // 433MHz RF devices
             THING_TYPE_RF1, THING_TYPE_RF2, THING_TYPE_RF3, THING_TYPE_RF4, THING_TYPE_RF6
@@ -516,6 +535,7 @@ public class SonoffBindingConstants {
         deviceTypes.put(275, THING_TYPE_275);
         deviceTypes.put(276, THING_TYPE_276);
         deviceTypes.put(278, THING_TYPE_278);
+        deviceTypes.put(279, THING_TYPE_279);
 
         return Collections.unmodifiableMap(deviceTypes);
     }
@@ -572,9 +592,13 @@ public class SonoffBindingConstants {
         zigbeeTypes.put(7003, THING_TYPE_7003); // SNZB-04P
         zigbeeTypes.put(7010, THING_TYPE_7010); // ZBMINIR2
         zigbeeTypes.put(7014, THING_TYPE_7014); // SNZB-02P
+        zigbeeTypes.put(7017, THING_TYPE_7017); // TRVZB
         zigbeeTypes.put(7029, THING_TYPE_7029); // MINI-ZB2GS-L
         zigbeeTypes.put(7038, THING_TYPE_7038); // SNZB-02DR2
         zigbeeTypes.put(7040, THING_TYPE_7040); // MINI-ZB2GS
+        zigbeeTypes.put(7049, THING_TYPE_7049); // TRV-ZBT
+        zigbeeTypes.put(7050, THING_TYPE_7050); // TP-WGZBA
+        zigbeeTypes.put(7062, THING_TYPE_7062); // SNZB-02UL
 
         return Collections.unmodifiableMap(zigbeeTypes);
     }
@@ -895,6 +919,7 @@ public class SonoffBindingConstants {
         handlerIds.add("66"); // Zigbee Bridge
         handlerIds.add("168"); // Zigbee Bridge
         handlerIds.add("243"); // Zigbee Bridge
+        handlerIds.add("279"); // CAM Outdoor DUO
         handlerIds.add("102"); // Magnetic Switch
         handlerIds.add("104"); // RGB CCT
         handlerIds.add("138"); // Single Mini
@@ -908,6 +933,10 @@ public class SonoffBindingConstants {
         // Zigbee device handlers
         handlerIds.add("1770"); // Temperature sensor
         handlerIds.add("7014"); // SNZB-02P
+        handlerIds.add("7017"); // TRVZB
+        handlerIds.add("7049"); // TRV-ZBT
+        handlerIds.add("7050"); // TP-WGZBA
+        handlerIds.add("7062"); // SNZB-02UL
         handlerIds.add("2026"); // Motion sensor
         handlerIds.add("7003"); // Contact sensor
 

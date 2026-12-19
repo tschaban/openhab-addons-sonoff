@@ -194,6 +194,7 @@ class SonoffSwitchMultiHandlerTest {
 
         // Setup mock thing
         lenient().when(mockThing.getUID()).thenReturn(thingUID);
+        lenient().when(mockThing.getThingTypeUID()).thenReturn(new org.openhab.core.thing.ThingTypeUID("sonoff", "4"));
         lenient().when(mockThing.getConfiguration()).thenReturn(configuration);
         lenient().when(mockThing.getBridgeUID()).thenReturn(bridgeUID);
 
@@ -379,6 +380,36 @@ class SonoffSwitchMultiHandlerTest {
 
         // Command should be queued (we can't easily verify queue without exposing it)
         assertNotNull(handler);
+    }
+
+    @Test
+    void expandedMultiRelayTypesVerifyOnlyTargetOutletWithoutAutomaticRetry() {
+        Map<String, Object> config = new HashMap<>();
+        config.put("retryUnconfirmedRelayCommands", true);
+        when(mockThing.getConfiguration()).thenReturn(new Configuration(config));
+        for (String id : new String[] { "2", "3", "7", "8", "9", "29", "30", "31", "77", "78", "82", "83", "84", "126",
+                "161", "162", "210", "211", "212", "264", "268", "275" }) {
+            when(mockThing.getThingTypeUID()).thenReturn(new org.openhab.core.thing.ThingTypeUID("sonoff", id));
+            clearInvocations(mockAccount);
+            handler.handleCommand(new ChannelUID(thingUID, "switch1"), OnOffType.OFF);
+            ArgumentCaptor<org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage> sent = ArgumentCaptor
+                    .forClass(org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage.class);
+            verify(mockAccount).queueMessage(sent.capture());
+            assertTrue(sent.getValue().isRelayVerification(), id);
+            assertFalse(sent.getValue().isRelayRetry(), id);
+            var params = (org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch) sent.getValue().getParams();
+            assertEquals(1, params.getSwitches().get(0).getOutlet().intValue(), id);
+        }
+    }
+
+    @Test
+    void unknownMultiTypeDoesNotEnableRelayVerification() {
+        when(mockThing.getThingTypeUID()).thenReturn(new org.openhab.core.thing.ThingTypeUID("sonoff", "999"));
+        handler.handleCommand(new ChannelUID(thingUID, "switch0"), OnOffType.ON);
+        ArgumentCaptor<org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage> sent = ArgumentCaptor
+                .forClass(org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage.class);
+        verify(mockAccount).queueMessage(sent.capture());
+        assertFalse(sent.getValue().isRelayVerification());
     }
 
     @Test

@@ -66,6 +66,12 @@
 				<label>Relay 2</label>
 				<description>Second relay switch</description>
 			</channel>
+			<channel id="commandStatus0" typeId="commandStatus">
+				<label>Relay 1 Command Status</label>
+			</channel>
+			<channel id="commandStatus1" typeId="commandStatus">
+				<label>Relay 2 Command Status</label>
+			</channel>
 			<channel id="temperature" typeId="temperature">
 				<label>Outdoor Temperature</label>
 				<description>Outdoor weather temperature from city weather service</description>
@@ -111,6 +117,76 @@
 				<label>Local Polling Interval</label>
 				<description>Polling interval in seconds (default: 60)</description>
 				<default>60</default>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<bridge-type id="279">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="account"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF CAM Outdoor DUO</label>
+		<description>CAM-C44HE camera. Zigbee gateway support is experimental and requires device testing.</description>
+		<channels>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="cameraProfiles" typeId="camera-profiles"/>
+			<channel id="ptzControl" typeId="camera-ptz"/>
+			<channel id="fixedStream" typeId="camera-live-preview">
+				<label>Fixed Lens Live Preview</label>
+			</channel>
+			<channel id="ptzStream" typeId="camera-live-preview">
+				<label>PTZ Lens Live Preview</label>
+			</channel>
+			<channel id="motion" typeId="camera-detection">
+				<label>Motion Detection</label>
+			</channel>
+			<channel id="person" typeId="camera-detection">
+				<label>Person Detection</label>
+			</channel>
+			<channel id="vehicle" typeId="camera-detection">
+				<label>Vehicle Detection</label>
+			</channel>
+			<channel id="animal" typeId="camera-detection">
+				<label>Animal Detection</label>
+			</channel>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">CAM-C44HE</property>
+			<property name="url">https://sonoff.tech/en-us/products/sonoff-cam-outdoor-duo-dual-lens-outdoor-smart-security-camera-hub-cam-c44he</property>
+		</properties>
+		<representation-property>deviceid</representation-property>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID (found in eWeLink app)</description>
+			</parameter>
+			<parameter name="cameraIp" type="text" required="false">
+				<label>Camera IPv4 Address</label>
+				<description>Optional address for ONVIF discovery when not reported by eWeLink.</description>
+			</parameter>
+			<parameter name="onvifService" type="text" required="false">
+				<label>ONVIF Device Service URL</label>
+				<description>Optional override for ONVIF discovery, without credentials.</description>
+			</parameter>
+			<parameter name="onvifUser" type="text" required="false">
+				<label>ONVIF Username</label>
+				<context>password</context>
+			</parameter>
+			<parameter name="onvifPassword" type="text" required="false">
+				<label>ONVIF Password</label>
+				<context>password</context>
+			</parameter>
+			<parameter name="ptzProfile" type="text" required="false">
+				<label>PTZ Lens Profile Token</label>
+				<description>Optional override if the PTZ profile cannot be identified automatically.</description>
+			</parameter>
+			<parameter name="ffmpegLocation" type="text" required="false">
+				<label>FFmpeg Install Location</label>
+				<description>Full path to FFmpeg installed on the openHAB host. Live previews use this executable. Leave empty to
+					disable previews.</description>
+				<default>/usr/bin/ffmpeg</default>
+				<advanced>true</advanced>
 			</parameter>
 		</config-description>
 	</bridge-type>
@@ -186,6 +262,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Motion Sensor</label>
 		<description>Models: First version</description>
@@ -211,6 +288,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Temperature and Humidity Sensor</label>
 		<description>Model: SNZB-02 (1st version)</description>
@@ -237,6 +315,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Motion Sensor</label>
 		<description>Model: SNZB-03P</description>
@@ -264,6 +343,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Door and Window Sensor</label>
 		<description>Models: SNZB-04P, SNZB-04PR2</description>
@@ -292,6 +372,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Single Relay Switch</label>
 		<description>Model: ZBMINIR2</description>
@@ -300,6 +381,7 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="sled" typeId="sled"/>
 			<channel id="rssi" typeId="rssi"/>
+			<channel id="commandStatus" typeId="commandStatus"/>
 		</channels>
 		<config-description>
 			<parameter name="deviceid" type="text" required="true">
@@ -317,6 +399,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Temperature and Humidity Sensor</label>
 		<description>Models: SNZB-02P, SNZB-02D</description>
@@ -343,6 +426,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Dual Channel Switch (No Neutral Wire)</label>
 		<description>Model: MINI-ZB2GS-L (MINI Duo L 2-Gang Zigbee Smart Switch with No Neutral Wire)</description>
@@ -358,6 +442,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="sled" typeId="sled"/>
 			<channel id="rssi" typeId="rssi"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 		<properties>
 			<property name="vendor">SONOFF</property>
@@ -380,6 +466,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Temperature and Humidity Sensor with Display</label>
 		<description>Model: SNZB-02DR2 (Zigbee Bluetooth Temperature and Humidity Sensor with 3.6 LCD Display)</description>
@@ -409,6 +496,264 @@
 		</config-description>
 	</thing-type>
 
+	<thing-type id="7062">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="66"/>
+			<bridge-type-ref id="168"/>
+			<bridge-type-ref id="195"/>
+			<bridge-type-ref id="243"/>
+			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF AirGuard E-Ink Zigbee Temperature and Humidity Sensor</label>
+		<description>Model: SNZB-02UL (Zigbee temperature and humidity sensor with E-Ink display)</description>
+		<channels>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="battery" typeId="battery-level"/>
+			<channel id="trigTime" typeId="trigTime"/>
+			<channel id="temperature" typeId="temperature"/>
+			<channel id="humidity" typeId="humidity"/>
+			<channel id="temperatureMax" typeId="temperatureMax"/>
+			<channel id="temperatureMin" typeId="temperatureMin"/>
+			<channel id="temperatureAvg" typeId="temperatureAvg"/>
+			<channel id="humidityMax" typeId="humidityMax"/>
+			<channel id="humidityMin" typeId="humidityMin"/>
+			<channel id="humidityAvg" typeId="humidityAvg"/>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">SNZB-02UL</property>
+			<property name="url">https://s.smartnydom.pl/r/itead-sonoff-snzb-02ul-itead</property>
+		</properties>
+		<representation-property>deviceid</representation-property>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="7017">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="66"/>
+			<bridge-type-ref id="168"/>
+			<bridge-type-ref id="195"/>
+			<bridge-type-ref id="243"/>
+			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF Zigbee Thermostatic Radiator Valve</label>
+		<description>Model: TRVZB. Controls heating through a supported eWeLink Zigbee gateway.</description>
+		<channels>
+			<channel id="temperature" typeId="temperature"/>
+			<channel id="targetTemperature" typeId="trv-active-target"/>
+			<channel id="manualTargetTemperature" typeId="trv-manual-target"/>
+			<channel id="mode" typeId="trv-mode"/>
+			<channel id="heating" typeId="trv-heating"/>
+			<channel id="battery" typeId="battery-level"/>
+			<channel id="rssi" typeId="rssi"/>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="childLock" typeId="trv-setting-switch">
+				<label>Child Lock</label>
+				<description>Enables the lock on the valve's local controls</description>
+			</channel>
+			<channel id="windowDetection" typeId="trv-setting-switch">
+				<label>Open Window Detection</label>
+				<description>Enables automatic open window detection</description>
+			</channel>
+			<channel id="temperatureCorrection" typeId="trv-temperature-correction"/>
+			<channel id="frostProtectionTemperature" typeId="trv-frost-target"/>
+			<channel id="fault" typeId="trv-diagnostic-code">
+				<label>Fault Code</label>
+				<description>Raw fault code reported by the valve</description>
+			</channel>
+			<channel id="adaptiveMode" typeId="trv-setting-switch">
+				<label>Adaptive Mode</label>
+				<description>Enables smart temperature control</description>
+			</channel>
+			<channel id="valveOpeningSetting" typeId="trv-travel-setting">
+				<label>Valve Opening Limit</label>
+				<description>Configured opening degree of the valve</description>
+			</channel>
+			<channel id="valveClosingSetting" typeId="trv-travel-setting">
+				<label>Valve Closing Limit</label>
+				<description>Configured closing degree of the valve</description>
+			</channel>
+			<channel id="timerTargetTemperature" typeId="trv-timer-target"/>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">TRVZB</property>
+			<property name="Product url">https://s.smartnydom.pl/r/sonoff-trvzb</property>
+		</properties>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="7049">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="168"/>
+			<bridge-type-ref id="195"/>
+			<bridge-type-ref id="243"/>
+			<bridge-type-ref id="278"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF Zigbee Thermostatic Radiator Valve Gen2</label>
+		<description>Model: TRV-ZBT. Controls heating through a supported eWeLink Zigbee gateway.</description>
+		<channels>
+			<channel id="temperature" typeId="temperature"/>
+			<channel id="targetTemperature" typeId="trv-active-target"/>
+			<channel id="manualTargetTemperature" typeId="trv-gen2-manual-target"/>
+			<channel id="mode" typeId="trv-gen2-mode"/>
+			<channel id="heating" typeId="trv-heating"/>
+			<channel id="battery" typeId="battery-level"/>
+			<channel id="rssi" typeId="rssi"/>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="childLock" typeId="trv-setting-switch">
+				<label>Child Lock</label>
+				<description>Enables the lock on the valve's local controls</description>
+			</channel>
+			<channel id="windowDetection" typeId="trv-setting-switch">
+				<label>Open Window Detection</label>
+				<description>Enables automatic open window detection</description>
+			</channel>
+			<channel id="temperatureCorrection" typeId="trv-gen2-temperature-correction"/>
+			<channel id="frostProtectionTemperature" typeId="trv-gen2-frost-target"/>
+			<channel id="adaptiveMode" typeId="trv-setting-switch">
+				<label>Adaptive Mode</label>
+				<description>Enables smart temperature control</description>
+			</channel>
+			<channel id="screenOrientation" typeId="trv-gen2-orientation"/>
+			<channel id="valveOpeningSetting" typeId="trv-travel-setting">
+				<label>Heating Valve Position</label>
+				<description>Configured valve opening while heating. Disable Adaptive Mode before changing it. Changes are shown
+					while waiting for confirmation.</description>
+			</channel>
+			<channel id="valveClosingSetting" typeId="trv-travel-setting">
+				<label>Idle Valve Position</label>
+				<description>Configured valve opening while idle. Disable Adaptive Mode before changing it. Changes are shown while
+					waiting for confirmation.</description>
+			</channel>
+			<channel id="lowBattery" typeId="trv-reported-switch">
+				<label>Low Battery Alert</label>
+				<description>Whether the valve reports a low battery alert</description>
+			</channel>
+			<channel id="windowAlert" typeId="trv-gen2-window-alert"/>
+			<channel id="calibrationStatus" typeId="trv-diagnostic-code">
+				<label>Calibration Status Code</label>
+				<description>Raw valve calibration status code</description>
+			</channel>
+			<channel id="faultCodes" typeId="trv-gen2-fault-codes"/>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">TRV-ZBT</property>
+			<property name="Product url">https://s.smartnydom.pl/r/itead-sonoff-trv-gen2-itead</property>
+		</properties>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="7050">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="168"/>
+			<bridge-type-ref id="195"/>
+			<bridge-type-ref id="243"/>
+			<bridge-type-ref id="278"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF Thermostat Core</label>
+		<description>Model: TP-WGZBA. Controls heating through a supported eWeLink Zigbee gateway.</description>
+		<channels>
+			<channel id="temperature" typeId="temperature">
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="targetTemperature" typeId="trv-active-target">
+				<description>Current target temperature reported by the thermostat</description>
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="manualTargetTemperature" typeId="trv-gen2-manual-target"/>
+			<channel id="mode" typeId="thermostat-core-mode"/>
+			<channel id="timerDuration" typeId="thermostat-core-timer-duration"/>
+			<channel id="timerTargetTemperature" typeId="thermostat-core-timer-target"/>
+			<channel id="radarEnabled" typeId="thermostat-core-radar-enabled"/>
+			<channel id="radarSensitivity" typeId="thermostat-core-radar-sensitivity"/>
+			<channel id="hysteresisLow" typeId="thermostat-core-hysteresis-low"/>
+			<channel id="hysteresisHigh" typeId="thermostat-core-hysteresis-high"/>
+			<channel id="screenStandbyBrightness" typeId="thermostat-core-screen-brightness">
+				<label>Screen Standby Brightness</label>
+			</channel>
+			<channel id="screenActiveBrightness" typeId="thermostat-core-screen-brightness">
+				<label>Screen Active Brightness</label>
+			</channel>
+			<channel id="screenNightBrightness" typeId="thermostat-core-screen-brightness">
+				<label>Screen Night Brightness</label>
+			</channel>
+			<channel id="heating" typeId="trv-heating">
+				<description>Whether the thermostat reports heating</description>
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="rssi" typeId="rssi">
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="cloudOnline" typeId="cloudOnline">
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="childLock" typeId="trv-setting-switch">
+				<label>Child Lock</label>
+				<description>Enables the lock on the thermostat's local controls</description>
+			</channel>
+			<channel id="windowDetection" typeId="trv-setting-switch">
+				<label>Open Window Detection</label>
+				<description>Enables automatic open window detection</description>
+			</channel>
+			<channel id="temperatureCorrection" typeId="trv-gen2-temperature-correction">
+				<description>Offset in degrees Celsius applied to the thermostat's temperature measurement</description>
+			</channel>
+			<channel id="frostProtectionTemperature" typeId="trv-gen2-frost-target"/>
+			<channel id="windowAlert" typeId="trv-gen2-window-alert">
+				<description>Raw open window alert status reported by the thermostat</description>
+			</channel>
+			<channel id="remoteTemperature" typeId="thermostat-remote-temperature">
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="dryContactOutput" typeId="trv-reported-switch">
+				<label>Dry Contact Output Setting</label>
+				<description>Raw eWeLink configuration flag for the dry contact output</description>
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="floorHeatingOutput" typeId="trv-reported-switch">
+				<label>Floor Heating Output Setting</label>
+				<description>Raw eWeLink configuration flag for the floor heating output</description>
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+			<channel id="overheatProtectionEnabled" typeId="trv-reported-switch">
+				<label>Overheat Protection Enabled</label>
+				<description>Whether the thermostat reports that overheat protection is enabled</description>
+				<autoUpdatePolicy>veto</autoUpdatePolicy>
+			</channel>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">TP-WGZBA</property>
+			<property name="thingTypeVersion">2</property>
+			<property name="Product url">https://s.smartnydom.pl/r/itead-sonoff-thermostat-core-itead</property>
+		</properties>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="7040">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="66"/>
@@ -416,6 +761,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Dual Channel Switch</label>
 		<description>Model: MINI-ZB2GS (MINI Duo 2-Gang Zigbee Smart Switch)</description>
@@ -431,6 +777,8 @@
 			<channel id="cloudOnline" typeId="cloudOnline"/>
 			<channel id="sled" typeId="sled"/>
 			<channel id="rssi" typeId="rssi"/>
+			<channel id="commandStatus0" typeId="commandStatus"/>
+			<channel id="commandStatus1" typeId="commandStatus"/>
 		</channels>
 		<properties>
 			<property name="vendor">SONOFF</property>
@@ -452,6 +800,7 @@
 			<bridge-type-ref id="195"/>
 			<bridge-type-ref id="243"/>
 			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
 		</supported-bridge-type-refs>
 		<label>SONOFF Zigbee Wireless Switch</label>
 		<description>Model: SNZB-01P</description>
@@ -496,4 +845,27 @@
 		</config-description>
 	</thing-type>
 
+	<channel-type id="camera-profiles">
+		<item-type>String</item-type>
+		<label>ONVIF Profiles</label>
+		<description>Discovered profile tokens and names for lens selection.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="camera-detection">
+		<item-type>Switch</item-type>
+		<label>Camera Detection</label>
+		<description>ONVIF detection state; available event types depend on camera support.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="camera-live-preview">
+		<item-type>String</item-type>
+		<label>Live Camera Preview</label>
+		<description>Relative URL for an MJPEG live preview served by openHAB.</description>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="camera-ptz">
+		<item-type>String</item-type>
+		<label>PTZ Control</label>
+		<description>Send UP, DOWN, LEFT, RIGHT or STOP.</description>
+	</channel-type>
 </thing:thing-descriptions>

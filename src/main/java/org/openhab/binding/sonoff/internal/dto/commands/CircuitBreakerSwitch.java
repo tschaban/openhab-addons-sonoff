@@ -21,7 +21,7 @@ import com.google.gson.annotations.SerializedName;
 /**
  * Command DTO for UUID 226 Circuit Breaker that uses boolean switch values
  *
- * @author Tschaban-SmatnyDom - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 public class CircuitBreakerSwitch extends AbstractCommand<CircuitBreakerSwitch> implements Serializable {
 

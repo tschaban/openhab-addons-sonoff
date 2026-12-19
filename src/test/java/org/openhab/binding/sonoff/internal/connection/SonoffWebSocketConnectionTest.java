@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests the WebSocket connection callbacks.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 class SonoffWebSocketConnectionTest {
     @Test

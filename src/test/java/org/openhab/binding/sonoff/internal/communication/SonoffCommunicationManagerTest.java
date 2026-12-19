@@ -18,6 +18,8 @@ import static org.mockito.Mockito.*;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 
 import javax.jmdns.ServiceEvent;
 import javax.jmdns.ServiceInfo;
@@ -63,6 +65,7 @@ class SonoffCommunicationManagerTest {
 
     private SonoffCommunicationManager communicationManager;
     private Gson gson;
+    private ScheduledExecutorService scheduler;
 
     private static final String TEST_DEVICE_ID = "test-device-123";
     private static final String TEST_DEVICE_KEY = "test-device-key-456";
@@ -74,7 +77,13 @@ class SonoffCommunicationManagerTest {
     @BeforeEach
     void setUp() {
         gson = new Gson();
-        communicationManager = new SonoffCommunicationManager(mockListener, gson);
+        scheduler = mock(ScheduledExecutorService.class);
+        lenient().doAnswer(invocation -> {
+            invocation.getArgument(0, Runnable.class).run();
+            return null;
+        }).when(scheduler).execute(any(Runnable.class));
+        lenient().doReturn(mock(ScheduledFuture.class)).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
+        communicationManager = new SonoffCommunicationManager(mockListener, gson, scheduler);
 
         // Reset mocks before each test
         reset(mockListener, mockDeviceState, mockDeviceListener, mockServiceEvent, mockServiceInfo);
@@ -83,7 +92,7 @@ class SonoffCommunicationManagerTest {
     @Test
     void testConstructor_ShouldInitializeCorrectly() {
         // Act
-        SonoffCommunicationManager manager = new SonoffCommunicationManager(mockListener, gson);
+        SonoffCommunicationManager manager = new SonoffCommunicationManager(mockListener, gson, scheduler);
 
         // Assert
         assertNotNull(manager, "Communication manager should be created");
@@ -266,6 +275,7 @@ class SonoffCommunicationManagerTest {
 
     @Test
     void testWebsocketMessage_UpdateAction_ShouldProcessState() {
+        communicationManager.startRunning();
         // Arrange
         JsonObject updateMessage = new JsonObject();
         updateMessage.addProperty("action", "update");
@@ -287,6 +297,7 @@ class SonoffCommunicationManagerTest {
 
     @Test
     void testWebsocketMessage_SysmsgAction_ShouldProcessState() {
+        communicationManager.startRunning();
         // Arrange
         JsonObject sysmsgMessage = new JsonObject();
         sysmsgMessage.addProperty("action", "sysmsg");
@@ -351,6 +362,7 @@ class SonoffCommunicationManagerTest {
 
     @Test
     void testApiMessage_ShouldProcessThingList() {
+        communicationManager.startRunning();
         // Arrange
         JsonObject apiResponse = new JsonObject();
         JsonObject data = new JsonObject();
@@ -411,6 +423,7 @@ class SonoffCommunicationManagerTest {
 
     @Test
     void testServiceResolved_ShouldProcessLanDevice() throws UnknownHostException {
+        communicationManager.startRunning();
         // Arrange
         when(mockServiceEvent.getInfo()).thenReturn(mockServiceInfo);
         when(mockServiceInfo.getInet4Addresses()).thenReturn(
@@ -595,6 +608,7 @@ class SonoffCommunicationManagerTest {
 
     @Test
     void testProcessState_DeviceNotFound_ShouldLogError() {
+        communicationManager.startRunning();
         // Arrange
         JsonObject updateMessage = new JsonObject();
         updateMessage.addProperty("action", "update");
@@ -608,6 +622,7 @@ class SonoffCommunicationManagerTest {
 
     @Test
     void testProcessState_NoDeviceListener_ShouldLogDebug() {
+        communicationManager.startRunning();
         // Arrange
         JsonObject updateMessage = new JsonObject();
         updateMessage.addProperty("action", "update");

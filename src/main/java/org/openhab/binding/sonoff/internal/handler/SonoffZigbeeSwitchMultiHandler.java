@@ -16,6 +16,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage;
 import org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch;
 import org.openhab.binding.sonoff.internal.dto.commands.SLed;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -62,6 +63,9 @@ public class SonoffZigbeeSwitchMultiHandler extends SonoffBaseZigbeeHandler {
                 multiSwitch.getSwitches().add(newSwitch);
                 // Zigbee devices only support cloud communication (isLocal = false)
                 message = new SonoffCommandMessage("switches", this.deviceid, false, multiSwitch);
+                if (command instanceof OnOffType) {
+                    message.withRelayVerification();
+                }
                 logger.debug("Sending switch command for Zigbee multi-switch device {}: outlet={}, state={}",
                         this.deviceid, outlet, command.toString().toLowerCase());
                 break;
