@@ -496,6 +496,44 @@
 		</config-description>
 	</thing-type>
 
+	<thing-type id="7062">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="66"/>
+			<bridge-type-ref id="168"/>
+			<bridge-type-ref id="195"/>
+			<bridge-type-ref id="243"/>
+			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF AirGuard E-Ink Zigbee Temperature and Humidity Sensor</label>
+		<description>Model: SNZB-02UL (Zigbee temperature and humidity sensor with E-Ink display)</description>
+		<channels>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="battery" typeId="battery-level"/>
+			<channel id="trigTime" typeId="trigTime"/>
+			<channel id="temperature" typeId="temperature"/>
+			<channel id="humidity" typeId="humidity"/>
+			<channel id="temperatureMax" typeId="temperatureMax"/>
+			<channel id="temperatureMin" typeId="temperatureMin"/>
+			<channel id="temperatureAvg" typeId="temperatureAvg"/>
+			<channel id="humidityMax" typeId="humidityMax"/>
+			<channel id="humidityMin" typeId="humidityMin"/>
+			<channel id="humidityAvg" typeId="humidityAvg"/>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">SNZB-02UL</property>
+			<property name="url">https://s.smartnydom.pl/r/itead-sonoff-snzb-02ul-itead</property>
+		</properties>
+		<representation-property>deviceid</representation-property>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="7017">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="66"/>

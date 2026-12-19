@@ -207,6 +207,7 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
             case "1770":
             case "7014": // SNZB-02P
             case "7038": // SNZB-02DR2
+            case "7062": // SNZB-02UL
                 return new SonoffZigbeeDeviceTemperatureHumiditySensorHandler(thing);
             case "2026":
                 return new SonoffZigbeeDeviceMotionSensorHandler(thing);

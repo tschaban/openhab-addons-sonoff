@@ -377,10 +377,10 @@ class SonoffDiscoveryServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "7017, TRVZB, 195", "7049, TRV-ZBT, 195", "7050, TP-WGZBA, 243" })
-    void discoversThermostatUnderItsZigbeeBridge(int deviceUiid, String model, int bridgeUiid) throws Exception {
-        JsonObject thermostat = JsonParser.parseString("""
-                {"deviceid":"test-thermostat","name":"Thermostat","brandName":"SONOFF","productModel":"%s",
+    @CsvSource({ "7017, TRVZB, 195", "7049, TRV-ZBT, 195", "7050, TP-WGZBA, 243", "7062, SNZB-02UL, 195" })
+    void discoversDeviceUnderItsZigbeeBridge(int deviceUiid, String model, int bridgeUiid) throws Exception {
+        JsonObject device = JsonParser.parseString("""
+                {"deviceid":"test-zigbee-child","name":"Zigbee Device","brandName":"SONOFF","productModel":"%s",
                  "extra":{"uiid":%d},"params":{"parentid":"test-zigbee","fwVersion":"1.0.0"}}
                 """.formatted(model, deviceUiid)).getAsJsonObject();
         ThingTypeUID bridgeType = new ThingTypeUID("sonoff", Integer.toString(bridgeUiid));
@@ -391,13 +391,13 @@ class SonoffDiscoveryServiceTest {
         when(mockZigbeeBridge.getHandler()).thenReturn(mockZigbeeBridgeHandler);
         when(mockZigbeeBridgeHandler.getThing()).thenReturn(mockZigbeeBridge);
         when(mockZigbeeBridgeHandler.getSubDevices()).thenReturn(JsonParser.parseString("""
-                [{"deviceid":"test-thermostat","uiid":%d}]
+                [{"deviceid":"test-zigbee-child","uiid":%d}]
                 """.formatted(deviceUiid)).getAsJsonArray());
         List<DiscoveryResult> captured = new ArrayList<>();
         SonoffDiscoveryService service = new SonoffDiscoveryService() {
             @Override
             public List<JsonObject> createCache(List<Thing> things) {
-                return List.of(thermostat);
+                return List.of(device);
             }
 
             @Override
@@ -419,10 +419,10 @@ class SonoffDiscoveryServiceTest {
         assertEquals(1, captured.size());
         DiscoveryResult result = captured.getFirst();
         assertEquals(
-                new ThingUID(new ThingTypeUID("sonoff", Integer.toString(deviceUiid)), bridgeUID, "test-thermostat"),
+                new ThingUID(new ThingTypeUID("sonoff", Integer.toString(deviceUiid)), bridgeUID, "test-zigbee-child"),
                 result.getThingUID());
         assertEquals(bridgeUID, result.getBridgeUID());
         assertEquals(model, result.getProperties().get("Model"));
-        assertEquals("test-thermostat", result.getProperties().get("deviceid"));
+        assertEquals("test-zigbee-child", result.getProperties().get("deviceid"));
     }
 }

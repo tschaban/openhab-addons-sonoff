@@ -395,7 +395,8 @@ public class SonoffDeviceState {
             if (uiid.equals(2026)) {
                 // Motion Sensor uses battery voltage
                 parameters.setBattery(params.get("battery").getAsDouble());
-            } else if (uiid.equals(1770) || uiid.equals(7002) || uiid.equals(7003) || uiid.equals(7014)) {
+            } else if (uiid.equals(1770) || uiid.equals(7002) || uiid.equals(7003) || uiid.equals(7014)
+                    || uiid.equals(7062)) {
                 // Temperature/Humidity, Motion (SNZB-03P), and Door/Window sensors use battery level percentage
                 parameters.setBatteryLevel(params.get("battery").getAsDouble());
             }
@@ -563,7 +564,7 @@ public class SonoffDeviceState {
                 parameters.setHumidity(Double.valueOf(params.get("humidity").getAsDouble() / 100));
             }
 
-            // Temperature/Humidity statistics (UUID 7038 - SNZB-02DR2)
+            // Temperature and humidity statistics reported in hundredths.
             if (params.get("temperatureMax") != null) {
                 parameters.setTemperatureMax(Double.valueOf(params.get("temperatureMax").getAsDouble() / 100));
             }

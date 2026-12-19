@@ -485,7 +485,7 @@ class SonoffHandlerFactoryTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "1770", "7014" })
+    @ValueSource(strings = { "1770", "7014", "7062" })
     @DisplayName("Should create SonoffZigbeeDeviceTemperatureHumiditySensorHandler for temperature sensor types")
     void testCreateHandler_TemperatureSensors(String deviceId) {
         // Setup
@@ -496,6 +496,7 @@ class SonoffHandlerFactoryTest {
         ThingHandler handler = factory.createHandler(mockThing);
 
         // Verify
+        assertTrue(factory.supportsThingType(thingType));
         assertNotNull(handler);
         assertEquals("SonoffZigbeeDeviceTemperatureHumiditySensorHandler", handler.getClass().getSimpleName());
     }
