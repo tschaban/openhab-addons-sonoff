@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
@@ -53,6 +54,9 @@ class SonoffHandlerFactoryIntegrationTest {
     private HttpClientFactory httpClientFactory;
 
     @Mock
+    private TimeZoneProvider timeZoneProvider;
+
+    @Mock
     private WebSocketClient webSocketClient;
 
     @Mock
@@ -78,7 +82,7 @@ class SonoffHandlerFactoryIntegrationTest {
         when(mockBundleContext.getBundle()).thenReturn(mockBundle);
         when(mockBundle.getVersion()).thenReturn(mockVersion);
 
-        factory = new SonoffHandlerFactory(webSocketFactory, httpClientFactory, mockBundleContext);
+        factory = new SonoffHandlerFactory(webSocketFactory, httpClientFactory, mockBundleContext, timeZoneProvider);
     }
 
     @Test
@@ -135,7 +139,7 @@ class SonoffHandlerFactoryIntegrationTest {
         when(mockBundleContext2.getBundle()).thenReturn(mockBundle2);
         when(mockBundle2.getVersion()).thenReturn(mockVersion2);
         SonoffHandlerFactory secondFactory = new SonoffHandlerFactory(webSocketFactory, httpClientFactory,
-                mockBundleContext2);
+                mockBundleContext2, timeZoneProvider);
         assertNotNull(secondFactory);
 
         // Verify dependencies are called again
@@ -153,17 +157,17 @@ class SonoffHandlerFactoryIntegrationTest {
 
         // Test with null WebSocketFactory
         assertThrows(NullPointerException.class, () -> {
-            new SonoffHandlerFactory(null, httpClientFactory, mockBundleContext3);
+            new SonoffHandlerFactory(null, httpClientFactory, mockBundleContext3, timeZoneProvider);
         });
 
         // Test with null HttpClientFactory
         assertThrows(NullPointerException.class, () -> {
-            new SonoffHandlerFactory(webSocketFactory, null, mockBundleContext3);
+            new SonoffHandlerFactory(webSocketFactory, null, mockBundleContext3, timeZoneProvider);
         });
 
         // Test with both null
         assertThrows(NullPointerException.class, () -> {
-            new SonoffHandlerFactory(null, null, mockBundleContext3);
+            new SonoffHandlerFactory(null, null, mockBundleContext3, timeZoneProvider);
         });
     }
 
@@ -181,7 +185,7 @@ class SonoffHandlerFactoryIntegrationTest {
         when(mockBundleContext4.getBundle()).thenReturn(mockBundle4);
         when(mockBundle4.getVersion()).thenReturn(mockVersion4);
         SonoffHandlerFactory factoryWithNullClients = new SonoffHandlerFactory(webSocketFactory, httpClientFactory,
-                mockBundleContext4);
+                mockBundleContext4, timeZoneProvider);
         assertNotNull(factoryWithNullClients);
 
         // Test that it can still create non-bridge handlers

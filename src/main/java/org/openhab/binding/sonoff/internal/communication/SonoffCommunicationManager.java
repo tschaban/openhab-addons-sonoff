@@ -38,6 +38,7 @@ import javax.jmdns.ServiceInfo;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.sonoff.internal.SonoffCacheProvider;
+import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage.SettingVerification;
 import org.openhab.binding.sonoff.internal.connection.SonoffConnectionManagerListener;
 import org.openhab.binding.sonoff.internal.dto.commands.CircuitBreakerSwitch;
 import org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch;
@@ -53,6 +54,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link SonoffCommunicationManager} provides a sequential queue for outgoing messages accross connections and
@@ -72,7 +74,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     private final ConcurrentMap<Long, Pending> pending = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, ScheduledFuture<?>> scheduled = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, Boolean> cloudSends = new ConcurrentHashMap<>();
-    private final ConcurrentMap<String, SonoffCommandMessage> latestRelayCommands = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, SonoffCommandMessage> latestVerificationCommands = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, DeviceEvents> deviceEvents = new ConcurrentHashMap<>();
     private final AtomicLong lifecycle = new AtomicLong();
     private final AtomicLong taskIds = new AtomicLong();
@@ -264,7 +266,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
                     synchronized (deviceEvents) {
                         overloaded = true;
                         if (event != null && event.message != null) {
-                            String key = relayKey(event.message);
+                            String key = verificationKey(event.message);
                             if (key != null) {
                                 rejected.put(key, event.message);
                             }
@@ -288,7 +290,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
                 dispatcher.overloaded = true;
                 if (rejectedCommand != null) {
                     rejectedCommand.cancel();
-                    String key = relayKey(rejectedCommand);
+                    String key = verificationKey(rejectedCommand);
                     if (key != null) {
                         dispatcher.rejected.put(key, rejectedCommand);
                     }
@@ -338,15 +340,15 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             active.cancel();
             legacyInFlight.compareAndSet(active, null);
         }
-        latestRelayCommands.forEach((key, message) -> {
-            if (message.getDeviceid().equals(deviceid) && latestRelayCommands.remove(key, message)) {
+        latestVerificationCommands.forEach((key, message) -> {
+            if (message.getDeviceid().equals(deviceid) && latestVerificationCommands.remove(key, message)) {
                 message.cancel();
                 relayStatus(message, "UNVERIFIED");
             }
         });
         Map<String, SonoffCommandMessage> unverified = new HashMap<>();
         for (SonoffCommandMessage message : discarded) {
-            String key = relayKey(message);
+            String key = verificationKey(message);
             if (key != null) {
                 unverified.put(key, message);
             }
@@ -423,7 +425,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
                 while ((queued = queue.poll()) != null) {
                     queued.cancel();
                 }
-                latestRelayCommands.values().forEach(SonoffCommandMessage::cancel);
+                latestVerificationCommands.values().forEach(SonoffCommandMessage::cancel);
                 pending.values().forEach(request -> request.message.cancel());
                 legacyInFlight.set(null);
             }
@@ -432,8 +434,8 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             pending.clear();
             cloudSends.clear();
             messageTypes.clear();
-            latestRelayCommands.forEach((key, message) -> deviceEvent(message, () -> {
-                if (latestRelayCommands.remove(key, message)) {
+            latestVerificationCommands.forEach((key, message) -> deviceEvent(message, () -> {
+                if (latestVerificationCommands.remove(key, message)) {
                     relayStatus(message, "UNVERIFIED");
                 }
             }));
@@ -456,9 +458,9 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             if (generation != lifecycle.get() || message.isCancelled()) {
                 return;
             }
-            if (!message.isRelayVerification() && !message.getCommand().equals("devices")
-                    && !message.getCommand().equals("device") && !message.getCommand().equals("consumption")
-                    && !message.getCommand().equals("uiActive")) {
+            if (!message.isRelayVerification() && !message.isSettingVerification()
+                    && !message.getCommand().equals("devices") && !message.getCommand().equals("device")
+                    && !message.getCommand().equals("consumption") && !message.getCommand().equals("uiActive")) {
                 legacyInFlight.set(message);
             }
         }
@@ -482,9 +484,9 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     }
 
     private boolean isCurrent(SonoffCommandMessage message, long generation) {
-        String key = relayKey(message);
+        String key = verificationKey(message);
         return !message.isCancelled() && running && lifecycle.get() == generation
-                && (key == null || latestRelayCommands.get(key) == message);
+                && (key == null || latestVerificationCommands.get(key) == message);
     }
 
     private synchronized void schedule(long delay, Runnable task) {
@@ -521,8 +523,15 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         pending.put(sequence, request);
         scheduleDevice(message, RECEIPT_TIMEOUT_MS, () -> {
             if (pending.remove(sequence, request)) {
-                cloudSends.remove(sequence);
-                commandFailed(request, "receipt timed out", true, "UNVERIFIED");
+                boolean cloud = Boolean.TRUE.equals(cloudSends.remove(sequence));
+                if (cloud && message.isSettingVerification() && !canRetry(request)) {
+                    if (isCurrent(message, generation)) {
+                        logSettingResult(message, "receipt-timeout", null);
+                        scheduleDevice(message, verificationDelayMs, () -> queryState(request));
+                    }
+                } else {
+                    commandFailed(request, "receipt timed out", true, "UNVERIFIED");
+                }
             }
         });
         if (isCurrent(message, generation)) {
@@ -537,16 +546,25 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         if (!isCurrent(message, request.generation)) {
             return;
         }
-        logger.warn("Command {} for device {} was not confirmed: {} (attempt {})", message.getCommand(),
-                message.getDeviceid(), reason, request.attempt);
-        boolean retry = message.isRelayVerification() ? message.isRelayRetry() : true;
-        if (retryable && retry && request.attempt < 3) {
+        if (message.isSettingVerification()) {
+            logSettingResult(message, retryable ? "receipt-timeout" : "receipt-rejected", null);
+        } else {
+            logger.warn("Command {} for device {} was not confirmed: {} (attempt {})", message.getCommand(),
+                    message.getDeviceid(), reason, request.attempt);
+        }
+        if (retryable && canRetry(request)) {
             scheduleDevice(message, RECEIPT_TIMEOUT_MS * request.attempt,
                     () -> sendAttempt(message, request.attempt + 1, request.generation));
         } else {
             relayStatus(message, finalStatus);
             finish(message);
         }
+    }
+
+    private static boolean canRetry(Pending request) {
+        SonoffCommandMessage message = request.message;
+        return request.attempt < 3 && message.allowsReceiptRetry()
+                && (!message.isRelayVerification() || message.isRelayRetry());
     }
 
     private void relayStatus(SonoffCommandMessage message, String status) {
@@ -562,16 +580,27 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
     private void finish(SonoffCommandMessage message) {
         legacyInFlight.compareAndSet(message, null);
-        String key = relayKey(message);
+        String key = verificationKey(message);
         if (key != null) {
-            latestRelayCommands.remove(key, message);
+            latestVerificationCommands.remove(key, message);
         }
     }
 
     private void receipt(Long sequence, JsonObject response, boolean cloud) {
-        Pending request = pending.remove(sequence);
+        Pending request = pending.get(sequence);
+        if (request == null) {
+            cloudSends.remove(sequence);
+            return;
+        }
+        if (!request.query && request.message.isSettingVerification() && !hasReceiptCode(response)) {
+            // A state update can echo the sequence without acknowledging the write.
+            return;
+        }
+        if (!pending.remove(sequence, request)) {
+            return;
+        }
         cloudSends.remove(sequence);
-        if (request == null || !isCurrent(request.message, request.generation)) {
+        if (!isCurrent(request.message, request.generation)) {
             return;
         }
         if (request.query) {
@@ -580,7 +609,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             JsonElement error = response.get("error");
             String status = error == null || error.isJsonNull() || !error.isJsonPrimitive() ? "UNVERIFIED" : "FAILED";
             commandFailed(request, "receipt was rejected or malformed", false, status);
-        } else if (cloud && request.message.isRelayVerification() && relayKey(request.message) != null) {
+        } else if (cloud && verificationKey(request.message) != null) {
             scheduleDevice(request.message, verificationDelayMs, () -> queryState(request));
         } else {
             relayStatus(request.message, "NOT_VERIFIED");
@@ -588,7 +617,10 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         }
     }
 
-    private @Nullable String relayKey(SonoffCommandMessage message) {
+    private @Nullable String verificationKey(SonoffCommandMessage message) {
+        if (message.isSettingVerification()) {
+            return message.getDeviceid() + ":setting:" + message.getCommand();
+        }
         if (!message.isRelayVerification()) {
             return null;
         }
@@ -602,6 +634,11 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         return null;
     }
 
+    private static boolean hasReceiptCode(JsonObject response) {
+        JsonElement error = response.get("error");
+        return error != null && error.isJsonPrimitive() && error.getAsString().matches("-?[0-9]{1,9}");
+    }
+
     private static boolean isSuccess(JsonObject response) {
         JsonElement error = response.get("error");
         return error != null && error.isJsonPrimitive() && "0".equals(error.getAsString());
@@ -613,7 +650,11 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             return;
         }
         if (!cloudConnected) {
-            logger.warn("Could not verify command for device {}: cloud disconnected", message.getDeviceid());
+            if (message.isSettingVerification()) {
+                logSettingResult(message, "disconnected", null);
+            } else {
+                logger.warn("Could not verify command for device {}: cloud disconnected", message.getDeviceid());
+            }
             relayStatus(message, "UNVERIFIED");
             finish(message);
             return;
@@ -623,7 +664,11 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         pending.put(sequence, query);
         scheduleDevice(message, RECEIPT_TIMEOUT_MS * 5, () -> {
             if (pending.remove(sequence, query) && isCurrent(message, command.generation)) {
-                logger.warn("Could not verify command for device {}: query timed out", message.getDeviceid());
+                if (message.isSettingVerification()) {
+                    logSettingResult(message, "timeout", null);
+                } else {
+                    logger.warn("Could not verify command for device {}: query timed out", message.getDeviceid());
+                }
                 relayStatus(message, "UNVERIFIED");
                 finish(message);
             }
@@ -653,6 +698,11 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
     private void handleQuery(Pending request, JsonObject response) {
         SonoffCommandMessage message = request.message;
+        SettingVerification verification = message.getSettingVerification();
+        if (verification != null) {
+            handleSettingQuery(request, response, verification);
+            return;
+        }
         logQueryResponse(message, response);
         JsonElement id = response.get("deviceid");
         if ((response.has("error") && !isSuccess(response))
@@ -710,6 +760,73 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         }
     }
 
+    private void handleSettingQuery(Pending query, JsonObject response, SettingVerification verification) {
+        SonoffCommandMessage message = query.message;
+        JsonElement id = response.get("deviceid");
+        if (id != null && (!id.isJsonPrimitive() || !id.getAsJsonPrimitive().isString()
+                || !message.getDeviceid().equals(id.getAsString()))) {
+            logSettingResult(message, "wrong-device", null);
+            finish(message);
+            return;
+        }
+        if (response.has("error") && !isSuccess(response)) {
+            logSettingResult(message, "query-rejected", null);
+            finish(message);
+            return;
+        }
+
+        String parameter = message.getCommand();
+        JsonElement params = response.get("params");
+        JsonElement value = params != null && params.isJsonObject() ? params.getAsJsonObject().get(parameter) : null;
+        JsonPrimitive observed = verification.setting().normalize(value, true, verification.secondGeneration());
+        if (observed == null) {
+            String outcome = value != null && !"Boolean".equals(verification.setting().diagnosticType())
+                    ? "invalid-value"
+                    : "missing";
+            logSettingResult(message, outcome, null);
+            finish(message);
+            return;
+        }
+
+        SonoffDeviceState state = listener.getState(message.getDeviceid());
+        if (!isCurrent(message, query.generation)) {
+            return;
+        }
+        if (state != null && !verification.matchesUiid(state.getUiid())) {
+            logSettingResult(message, "wrong-model", null);
+            finish(message);
+            return;
+        }
+        if (state != null) {
+            SonoffDeviceListener deviceListener = listener.getListener(message.getDeviceid());
+            JsonObject filtered = new JsonObject();
+            filtered.add(parameter, observed);
+            JsonObject report = new JsonObject();
+            report.addProperty("deviceid", message.getDeviceid());
+            report.add("params", filtered);
+            state.updateState(report);
+            if (deviceListener != null) {
+                deviceListener.updateVerifiedSetting(state, parameter);
+            }
+        }
+        logSettingResult(message, verification.expected().equals(observed) ? "verified" : "mismatch", observed);
+        finish(message);
+    }
+
+    private void logSettingResult(SonoffCommandMessage message, String outcome, @Nullable JsonPrimitive observed) {
+        SettingVerification verification = message.getSettingVerification();
+        if (logger.isDebugEnabled() && verification != null) {
+            logger.debug("Cloud {} setting device={} parameter={} outcome={} expected={} observed={}",
+                    verification.setting().diagnosticType(), diagnosticDeviceTag(message), message.getCommand(),
+                    outcome, verification.expected().getAsString(), observed != null ? observed.getAsString() : null);
+        }
+    }
+
+    private String diagnosticDeviceTag(SonoffCommandMessage message) {
+        return UUID.nameUUIDFromBytes((diagnosticSalt + message.getDeviceid()).getBytes(StandardCharsets.UTF_8))
+                .toString().substring(0, 12);
+    }
+
     private String ownerApiKey(String deviceid) {
         SonoffDeviceState state = listener.getState(deviceid);
         String owner = state == null ? null : state.getOwnerApiKey();
@@ -720,8 +837,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         if (!logger.isDebugEnabled()) {
             return;
         }
-        String tag = UUID.nameUUIDFromBytes((diagnosticSalt + message.getDeviceid()).getBytes(StandardCharsets.UTF_8))
-                .toString().substring(0, 12);
+        String tag = diagnosticDeviceTag(message);
         Object command = message.getParams();
         String outlet = command instanceof MultiSwitch multi && multi.getSwitches().size() == 1
                 ? String.valueOf(multi.getSwitches().get(0).getOutlet())
@@ -812,13 +928,13 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
                 }
                 message.setSequence();
                 message.setQueueGeneration(generation);
-                key = relayKey(message);
+                key = verificationKey(message);
                 if (key != null) {
-                    latestRelayCommands.put(key, message);
+                    latestVerificationCommands.put(key, message);
                 }
                 queued = addToQueue(message);
                 if (!queued && key != null) {
-                    latestRelayCommands.remove(key, message);
+                    latestVerificationCommands.remove(key, message);
                 }
             }
             if (key != null) {

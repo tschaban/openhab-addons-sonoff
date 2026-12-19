@@ -43,6 +43,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandler;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Unit tests for {@link SonoffDiscoveryService}
@@ -370,5 +371,52 @@ class SonoffDiscoveryServiceTest {
         assertFalse(result.getProperties().containsValue("secret-test-key"));
         assertFalse(result.getProperties().containsKey("Device Key"));
         assertEquals("secret-test-key", captured.get(1).getProperties().get("Device Key"));
+    }
+
+    @Test
+    void discoversGen2ValveUnderItsZigbeeBridge() throws Exception {
+        JsonObject valve = JsonParser.parseString("""
+                {"deviceid":"test-gen2-valve","name":"Gen2 Valve","brandName":"SONOFF","productModel":"TRV-ZBT",
+                 "extra":{"uiid":7049},"params":{"parentid":"test-zigbee","fwVersion":"1.0.0"}}
+                """).getAsJsonObject();
+        ThingUID bridgeUID = new ThingUID(SonoffBindingConstants.THING_TYPE_195, accountThingUID, "test-zigbee");
+        when(mockAccountThing.getThings()).thenReturn(List.of(mockZigbeeBridge));
+        when(mockZigbeeBridge.getThingTypeUID()).thenReturn(SonoffBindingConstants.THING_TYPE_195);
+        when(mockZigbeeBridge.getUID()).thenReturn(bridgeUID);
+        when(mockZigbeeBridge.getHandler()).thenReturn(mockZigbeeBridgeHandler);
+        when(mockZigbeeBridgeHandler.getThing()).thenReturn(mockZigbeeBridge);
+        when(mockZigbeeBridgeHandler.getSubDevices()).thenReturn(JsonParser.parseString("""
+                [{"deviceid":"test-gen2-valve","uiid":7049}]
+                """).getAsJsonArray());
+        List<DiscoveryResult> captured = new ArrayList<>();
+        SonoffDiscoveryService service = new SonoffDiscoveryService() {
+            @Override
+            public List<JsonObject> createCache(List<Thing> things) {
+                return List.of(valve);
+            }
+
+            @Override
+            protected void thingDiscovered(DiscoveryResult result) {
+                captured.add(result);
+            }
+        };
+        service.setThingHandler(mockAccountHandler);
+        java.lang.reflect.Field schedulerField = service.getClass().getSuperclass().getSuperclass()
+                .getDeclaredField("scheduler");
+        schedulerField.setAccessible(true);
+        schedulerField.set(service, mockScheduler);
+
+        service.startScan();
+        org.mockito.ArgumentCaptor<Runnable> task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        verify(mockScheduler).schedule(task.capture(), eq(0L), eq(TimeUnit.SECONDS));
+        task.getValue().run();
+
+        assertEquals(1, captured.size());
+        DiscoveryResult result = captured.getFirst();
+        assertEquals(new ThingUID(SonoffBindingConstants.THING_TYPE_7049, bridgeUID, "test-gen2-valve"),
+                result.getThingUID());
+        assertEquals(bridgeUID, result.getBridgeUID());
+        assertEquals("TRV-ZBT", result.getProperties().get("Model"));
+        assertEquals("test-gen2-valve", result.getProperties().get("deviceid"));
     }
 }

@@ -19,6 +19,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.sonoff.internal.SonoffBindingConstants;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.types.State;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,6 +32,7 @@ import com.google.gson.JsonPrimitive;
  * The {@link SonoffDeviceState} contains the base state of a device
  *
  * @author David Murton - Initial contribution
+ * @author Adrian Czabanowski - TRVZB state decoding
  */
 
 // Purpose: Gets devices states from payload json and set channel states
@@ -58,6 +60,7 @@ public class SonoffDeviceState {
     private Boolean cloud = false;
     // Parameters
     private final SonoffDeviceStateParameters parameters;
+    private final @Nullable SonoffTrvzbState trvzbState;
 
     public SonoffDeviceState(JsonObject device) {
         this.deviceid = device.get("deviceid").getAsString();
@@ -72,6 +75,11 @@ public class SonoffDeviceState {
                 : null;
         this.fw = firmware != null && firmware.isJsonPrimitive() ? firmware.getAsString() : "Not Applicable";
         this.parameters = new SonoffDeviceStateParameters();
+        this.trvzbState = switch (uiid) {
+            case 7017 -> new SonoffTrvzbState(false);
+            case 7049 -> new SonoffTrvzbState(true);
+            default -> null;
+        };
         logger.info("-----------------------");
         logger.info("Found: {}", this.name);
         logger.info("Hardware: {}", this.brand + " Model: " + this.model + " FW: " + this.fw);
@@ -107,7 +115,13 @@ public class SonoffDeviceState {
             if (uiid == 279 && (params.has("network") || params.has("wlan") || params.has("ethernet"))) {
                 cameraIPv4 = cameraAddress(params);
             }
-            setParameters(params);
+            SonoffTrvzbState thermostat = trvzbState;
+            if (thermostat != null) {
+                SonoffTrvzbDiagnostics.report(uiid, params);
+                thermostat.update(params);
+            } else {
+                setParameters(params);
+            }
         }
         if (SonoffBindingConstants.createZigbeeBridgeMap().containsKey(uiid) || uiid.equals(28)) {
             setSubDevices(device);
@@ -175,6 +189,17 @@ public class SonoffDeviceState {
         return parameters;
     }
 
+    Map<String, State> getTrvzbChannels() {
+        SonoffTrvzbState thermostat = trvzbState;
+        return thermostat != null ? thermostat.getChannels() : Map.of();
+    }
+
+    @Nullable
+    String getGen2BoostReturnMode() {
+        SonoffTrvzbState thermostat = trvzbState;
+        return thermostat != null ? thermostat.getGen2BoostReturnMode() : null;
+    }
+
     private static boolean isBooleanValue(JsonElement value) {
         JsonPrimitive primitive = value.getAsJsonPrimitive();
         if (primitive.isBoolean()) {
@@ -187,7 +212,7 @@ public class SonoffDeviceState {
         return false;
     }
 
-    private static @Nullable Integer integerValue(@Nullable JsonElement value) {
+    static @Nullable Integer integerValue(@Nullable JsonElement value) {
         if (value == null || !value.isJsonPrimitive()) {
             return null;
         }

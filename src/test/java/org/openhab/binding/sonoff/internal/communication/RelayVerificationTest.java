@@ -135,6 +135,24 @@ class RelayVerificationTest {
     }
 
     @Test
+    void timedCommandDoesNotResendAfterMissingReceiptOrBlockTheQueue() {
+        SingleSwitch params = new SingleSwitch();
+        params.setSwitch("on");
+        var command = new SonoffCommandMessage("switch", "device", false, params).withoutReceiptRetry();
+        manager.queueMessage(command);
+        manager.run();
+
+        verify(listener, times(1)).sendWebsocketMessage(anyString());
+        runNextTask();
+        verify(listener, times(1)).sendWebsocketMessage(anyString());
+        assertEquals(0, tasks.size());
+
+        manager.queueMessage(command(false));
+        manager.run();
+        verify(listener, times(2)).sendWebsocketMessage(anyString());
+    }
+
+    @Test
     void rejectedReceiptDoesNotQueryOrPublishState() {
         respond(400, "on");
         manager.queueMessage(command(false));

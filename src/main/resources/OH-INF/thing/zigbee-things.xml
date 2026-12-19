@@ -496,6 +496,134 @@
 		</config-description>
 	</thing-type>
 
+	<thing-type id="7017">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="66"/>
+			<bridge-type-ref id="168"/>
+			<bridge-type-ref id="195"/>
+			<bridge-type-ref id="243"/>
+			<bridge-type-ref id="278"/>
+			<bridge-type-ref id="279"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF Zigbee Thermostatic Radiator Valve</label>
+		<description>Model: TRVZB. Controls heating through a supported eWeLink Zigbee gateway.</description>
+		<channels>
+			<channel id="temperature" typeId="temperature"/>
+			<channel id="targetTemperature" typeId="trv-active-target"/>
+			<channel id="manualTargetTemperature" typeId="trv-manual-target"/>
+			<channel id="mode" typeId="trv-mode"/>
+			<channel id="heating" typeId="trv-heating"/>
+			<channel id="battery" typeId="battery-level"/>
+			<channel id="rssi" typeId="rssi"/>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="childLock" typeId="trv-setting-switch">
+				<label>Child Lock</label>
+				<description>Enables the lock on the valve's local controls</description>
+			</channel>
+			<channel id="windowDetection" typeId="trv-setting-switch">
+				<label>Open Window Detection</label>
+				<description>Enables automatic open window detection</description>
+			</channel>
+			<channel id="temperatureCorrection" typeId="trv-temperature-correction"/>
+			<channel id="frostProtectionTemperature" typeId="trv-frost-target"/>
+			<channel id="fault" typeId="trv-diagnostic-code">
+				<label>Fault Code</label>
+				<description>Raw fault code reported by the valve</description>
+			</channel>
+			<channel id="adaptiveMode" typeId="trv-setting-switch">
+				<label>Adaptive Mode</label>
+				<description>Enables smart temperature control</description>
+			</channel>
+			<channel id="valveOpeningSetting" typeId="trv-travel-setting">
+				<label>Valve Opening Limit</label>
+				<description>Configured opening degree of the valve</description>
+			</channel>
+			<channel id="valveClosingSetting" typeId="trv-travel-setting">
+				<label>Valve Closing Limit</label>
+				<description>Configured closing degree of the valve</description>
+			</channel>
+			<channel id="timerTargetTemperature" typeId="trv-timer-target"/>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">TRVZB</property>
+			<property name="Product url">https://sonoff.tech/products/sonoff-zigbee-thermostatic-radiator-valve</property>
+		</properties>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="7049">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="168"/>
+			<bridge-type-ref id="195"/>
+			<bridge-type-ref id="243"/>
+			<bridge-type-ref id="278"/>
+		</supported-bridge-type-refs>
+		<label>SONOFF Zigbee Thermostatic Radiator Valve Gen2</label>
+		<description>Model: TRV-ZBT. Controls heating through a supported eWeLink Zigbee gateway.</description>
+		<channels>
+			<channel id="temperature" typeId="temperature"/>
+			<channel id="targetTemperature" typeId="trv-active-target"/>
+			<channel id="manualTargetTemperature" typeId="trv-gen2-manual-target"/>
+			<channel id="mode" typeId="trv-gen2-mode"/>
+			<channel id="heating" typeId="trv-heating"/>
+			<channel id="battery" typeId="battery-level"/>
+			<channel id="rssi" typeId="rssi"/>
+			<channel id="cloudOnline" typeId="cloudOnline"/>
+			<channel id="childLock" typeId="trv-setting-switch">
+				<label>Child Lock</label>
+				<description>Enables the lock on the valve's local controls</description>
+			</channel>
+			<channel id="windowDetection" typeId="trv-setting-switch">
+				<label>Open Window Detection</label>
+				<description>Enables automatic open window detection</description>
+			</channel>
+			<channel id="temperatureCorrection" typeId="trv-gen2-temperature-correction"/>
+			<channel id="frostProtectionTemperature" typeId="trv-gen2-frost-target"/>
+			<channel id="adaptiveMode" typeId="trv-setting-switch">
+				<label>Adaptive Mode</label>
+				<description>Enables smart temperature control</description>
+			</channel>
+			<channel id="screenOrientation" typeId="trv-gen2-orientation"/>
+			<channel id="valveOpeningSetting" typeId="trv-travel-setting">
+				<label>Heating Valve Position</label>
+				<description>Configured valve opening while heating. Disable Adaptive Mode before changing it. Changes are shown
+					while waiting for confirmation.</description>
+			</channel>
+			<channel id="valveClosingSetting" typeId="trv-travel-setting">
+				<label>Idle Valve Position</label>
+				<description>Configured valve opening while idle. Disable Adaptive Mode before changing it. Changes are shown while
+					waiting for confirmation.</description>
+			</channel>
+			<channel id="lowBattery" typeId="trv-reported-switch">
+				<label>Low Battery Alert</label>
+				<description>Whether the valve reports a low battery alert</description>
+			</channel>
+			<channel id="windowAlert" typeId="trv-gen2-window-alert"/>
+			<channel id="calibrationStatus" typeId="trv-diagnostic-code">
+				<label>Calibration Status Code</label>
+				<description>Raw valve calibration status code</description>
+			</channel>
+			<channel id="faultCodes" typeId="trv-gen2-fault-codes"/>
+		</channels>
+		<properties>
+			<property name="vendor">SONOFF</property>
+			<property name="modelId">TRV-ZBT</property>
+			<property name="Product url">https://sonoff.tech/products/sonoff-trv-gen2-zigbee-thermostatic-radiator-valve-trv-zbt</property>
+		</properties>
+		<config-description>
+			<parameter name="deviceid" type="text" required="true">
+				<label>Device ID</label>
+				<description>Device ID</description>
+			</parameter>
+		</config-description>
+	</thing-type>
+
 	<thing-type id="7040">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="66"/>

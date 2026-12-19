@@ -14,7 +14,11 @@ package org.openhab.binding.sonoff.internal.communication;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.sonoff.internal.SonoffTrvzbSetting;
 import org.openhab.binding.sonoff.internal.dto.commands.AbstractCommand;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link SonoffCommandMessage} creates a new message to be sent to Ewelink devices
@@ -31,6 +35,8 @@ public class SonoffCommandMessage {
     private Boolean lanSupported = false;
     private boolean relayVerification;
     private boolean relayRetry;
+    private @Nullable SettingVerification settingVerification;
+    private boolean receiptRetry = true;
     private boolean lanPoll;
     private volatile boolean cancelled;
     private long queueGeneration;
@@ -107,6 +113,41 @@ public class SonoffCommandMessage {
 
     public boolean isRelayRetry() {
         return relayRetry;
+    }
+
+    public SonoffCommandMessage withSettingVerification(SonoffTrvzbSetting setting, boolean secondGeneration) {
+        AbstractCommand<?> params = this.params;
+        JsonPrimitive expected = null;
+        if (!lanSupported && setting.verifiesWrite() && setting.parameter().equals(command) && params != null
+                && params.getCommand() instanceof JsonObject settings && settings.size() == 1) {
+            expected = setting.normalize(settings.get(command), false, secondGeneration);
+        }
+        settingVerification = expected == null ? null : new SettingVerification(setting, secondGeneration, expected);
+        return this;
+    }
+
+    public boolean isSettingVerification() {
+        return settingVerification != null;
+    }
+
+    @Nullable
+    SettingVerification getSettingVerification() {
+        return settingVerification;
+    }
+
+    record SettingVerification(SonoffTrvzbSetting setting, boolean secondGeneration, JsonPrimitive expected) {
+        boolean matchesUiid(int uiid) {
+            return uiid == (secondGeneration ? 7049 : 7017);
+        }
+    }
+
+    public SonoffCommandMessage withoutReceiptRetry() {
+        receiptRetry = false;
+        return this;
+    }
+
+    boolean allowsReceiptRetry() {
+        return receiptRetry;
     }
 
     void setQueueGeneration(long generation) {

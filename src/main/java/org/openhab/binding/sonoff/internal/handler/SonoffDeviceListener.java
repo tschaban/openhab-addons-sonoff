@@ -29,4 +29,7 @@ public interface SonoffDeviceListener {
     default void updateVerifiedRelay(SonoffDeviceState newDevice, int outlet) {
         updateDevice(newDevice);
     }
+
+    default void updateVerifiedSetting(SonoffDeviceState newDevice, String parameter) {
+    }
 }
