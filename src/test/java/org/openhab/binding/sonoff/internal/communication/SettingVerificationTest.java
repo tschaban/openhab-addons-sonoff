@@ -16,12 +16,15 @@ import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.openhab.binding.sonoff.internal.SonoffThermostatModel.*;
 
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -31,10 +34,24 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.openhab.binding.sonoff.internal.SonoffThermostatModel;
 import org.openhab.binding.sonoff.internal.SonoffTrvzbSetting;
 import org.openhab.binding.sonoff.internal.dto.commands.AbstractCommand;
+import org.openhab.binding.sonoff.internal.handler.SonoffAccountHandler;
 import org.openhab.binding.sonoff.internal.handler.SonoffDeviceListener;
 import org.openhab.binding.sonoff.internal.handler.SonoffDeviceState;
+import org.openhab.binding.sonoff.internal.handler.SonoffTrvzbHandler;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingTypeUID;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.types.RefreshType;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -42,9 +59,9 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
 /**
- * Exercises cloud read-back for TRVZB settings through the communication queue.
+ * Exercises cloud read-back for Sonoff thermostat settings through the communication queue.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 class SettingVerificationTest {
@@ -246,14 +263,14 @@ class SettingVerificationTest {
 
     @ParameterizedTest
     @CsvSource({ "ecoTargetTemp, 315, \"345\", 345", "tempCorrection, -13, \"-69\", -69",
-            "direction, \"90\", 0, \"0\"" })
+            "openPercent, 42, \"85\", 85" })
     void verifiesGen1SettingsUsingGen1RangesAndPublishesOnlyTheRequestedField(String parameter, String requested,
             String reported, String normalized) {
         useGen1DeviceState();
         respond(0, """
                 {"deviceid":"test-valve","params":{"%s":%s,"windowSwitch":true,"temperature":253}}
                 """.formatted(parameter, reported));
-        submit(parameter, primitive(requested), false);
+        submit(parameter, primitive(requested), TRVZB);
         assertEquals(List.of("update"), actions);
         verify(state, never()).updateState(any());
 
@@ -264,13 +281,13 @@ class SettingVerificationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "{\"deviceid\":\"test-valve\",\"params\":{\"direction\":180}}",
-            "{\"deviceid\":\"another-valve\",\"params\":{\"direction\":90}}",
-            "{\"deviceid\":\"test-valve\",\"params\":{\"childLock\":true}}" })
-    void invalidOrUnrelatedGen1OrientationReadBackDoesNotUpdateTheCache(String response) {
+    @ValueSource(strings = { "{\"deviceid\":\"test-valve\",\"params\":{\"openPercent\":101}}",
+            "{\"deviceid\":\"another-valve\",\"params\":{\"openPercent\":90}}",
+            "{\"deviceid\":\"test-valve\",\"params\":{\"closePercent\":90}}" })
+    void invalidOrUnrelatedGen1ValveLimitReadBackDoesNotUpdateTheCache(String response) {
         useGen1DeviceState();
         respond(0, response);
-        submit("direction", new JsonPrimitive("90"), false);
+        submit("openPercent", new JsonPrimitive(42), TRVZB);
         runScheduledTasks();
 
         assertEquals(List.of("update", "query"), actions);
@@ -281,9 +298,9 @@ class SettingVerificationTest {
     @Test
     void gen1ReadBackCannotPublishIntoAGen2DeviceState() {
         respond(0, """
-                {"deviceid":"test-valve","params":{"direction":"90"}}
+                {"deviceid":"test-valve","params":{"openPercent":"90"}}
                 """);
-        submit("direction", new JsonPrimitive("90"), false);
+        submit("openPercent", new JsonPrimitive(42), TRVZB);
         runScheduledTasks();
 
         assertEquals(List.of("update", "query"), actions);
@@ -291,8 +308,259 @@ class SettingVerificationTest {
         verifyNoInteractions(deviceListener);
     }
 
+    @Test
+    void gen1OrientationCannotRequestReadBack() {
+        SonoffCommandMessage message = settingCommand("direction", new JsonPrimitive("90"), TRVZB);
+        assertFalse(message.isSettingVerification());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "childLock, true, true", "windowSwitch, true, false", "ecoTargetTemp, 55, 60",
+            "tempCorrection, 6, 8" })
+    void thermostatCoreReadBackPublishesOnlyTheRequestedSupportedSetting(String parameter, String requested,
+            String reported) {
+        useDeviceState(7050, "TP-WGZBA");
+        respond(0, """
+                {"deviceid":"test-valve","params":{"%s":%s,"remoteTemperature":1990,"dryContactOutput":true}}
+                """.formatted(parameter, reported));
+        submit(parameter, primitive(requested), THERMOSTAT_CORE);
+        assertEquals(List.of("update"), actions);
+        verify(state, never()).updateState(any());
+
+        runScheduledTasks();
+
+        assertEquals(List.of("update", "query"), actions);
+        assertReported(parameter, primitive(reported));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "7050, TP-WGZBA, TRV_ZBT", "7049, TRV-ZBT, THERMOSTAT_CORE", "7017, TRVZB, THERMOSTAT_CORE" })
+    void thermostatCoreAndTrvReadBackDoNotCrossDeviceModels(int uiid, String model,
+            SonoffThermostatModel requestModel) {
+        useDeviceState(uiid, model);
+        respond(0, """
+                {"deviceid":"test-valve","params":{"childLock":true}}
+                """);
+        submit("childLock", new JsonPrimitive(true), requestModel);
+        runScheduledTasks();
+
+        assertEquals(List.of("update", "query"), actions);
+        verify(state, never()).updateState(any());
+        verifyNoInteractions(deviceListener);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "smartTemControl, true", "direction, \"90\"", "openPercent, 42", "closePercent, 42" })
+    void thermostatCoreDoesNotAttachReadBackForTrvOnlySettings(String parameter, String requested) {
+        assertFalse(settingCommand(parameter, primitive(requested), THERMOSTAT_CORE).isSettingVerification());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, false", "true, true", "false, true" })
+    void coreRadarGroupQueriesOnceAndAppliesCompleteActualGroupBeforeCompleting(boolean receiptArrives,
+            boolean reportedEnabled) {
+        useDeviceState(7050, "TP-WGZBA");
+        JsonObject desired = json("""
+                {"radarSetting":{"enabled":false,"sensitivity":"mid","disturbEnable":true,
+                                 "startTime":"0","endTime":"60","vendorLevel":7}}
+                """);
+        JsonObject actual = json("""
+                {"radarSetting":{"enabled":%s,"sensitivity":"mid","disturbEnable":true,
+                                 "startTime":"0","endTime":"60","vendorLevel":7,"extraVendorFlag":true}}
+                """.formatted(reportedEnabled));
+        respond(receiptArrives ? 0 : null, """
+                {"deviceid":"test-valve","params":{
+                    "radarSetting":%s,"screenSetting":{"runBr":8},"temControlMinValue":-20,"remoteTemperature":1990}}
+                """.formatted(actual.get("radarSetting")));
+        List<Boolean> completion = new ArrayList<>();
+        submitCoreGroup("radarSetting", desired, success -> {
+            completion.add(success);
+            assertCoreGroupReport("radarSetting", actual);
+        });
+
+        assertEquals(List.of("update"), actions);
+        assertTrue(completion.isEmpty());
+        verify(state, never()).updateState(any());
+        runScheduledTasks();
+
+        assertEquals(List.of("update", "query"), actions);
+        assertEquals(List.of(true), completion);
+    }
+
+    @Test
+    void coreHysteresisReadBackIncludesBothThresholdsAndNoOtherSettings() {
+        useDeviceState(7050, "TP-WGZBA");
+        JsonObject desired = json("""
+                {"temControlMinValue":-20,"temControlMaxValue":20}
+                """);
+        respond(0, """
+                {"deviceid":"test-valve","params":{"temControlMinValue":-20,"temControlMaxValue":18,
+                                                  "temControl":true,"radarSetting":{"enabled":true}}}
+                """);
+        List<Boolean> completion = new ArrayList<>();
+        submitCoreGroup("temControlThresholds", desired, completion::add);
+        runScheduledTasks();
+
+        assertEquals(List.of("update", "query"), actions);
+        assertEquals(List.of(true), completion);
+        assertCoreGroupReport("temControlThresholds", json("""
+                {"temControlMinValue":-20,"temControlMaxValue":18}
+                """));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"deviceid\":\"test-valve\",\"params\":{\"temControlMinValue\":-20}}",
+            "{\"deviceid\":\"test-valve\",\"params\":{\"temControlMinValue\":-20,\"temControlMaxValue\":\"20\"}}",
+            "{\"deviceid\":\"other-valve\",\"params\":{\"temControlMinValue\":-20,\"temControlMaxValue\":20}}" })
+    void unusableCoreGroupReadBackCompletesWithoutPublishing(String response) {
+        useDeviceState(7050, "TP-WGZBA");
+        respond(0, response);
+        List<Boolean> completion = new ArrayList<>();
+        submitCoreGroup("temControlThresholds", json("""
+                {"temControlMinValue":-20,"temControlMaxValue":20}
+                """), completion::add);
+        runScheduledTasks();
+
+        assertEquals(List.of("update", "query"), actions);
+        assertEquals(List.of(false), completion);
+        verify(state, never()).updateState(any());
+        verifyNoInteractions(deviceListener);
+    }
+
+    @Test
+    void rejectedCoreGroupReceiptDoesNotQueryOrPublish() {
+        useDeviceState(7050, "TP-WGZBA");
+        respond(400, """
+                {"deviceid":"test-valve","params":{"temControlMinValue":-20,"temControlMaxValue":20}}
+                """);
+        List<Boolean> completion = new ArrayList<>();
+        submitCoreGroup("temControlThresholds", json("""
+                {"temControlMinValue":-20,"temControlMaxValue":20}
+                """), completion::add);
+        runScheduledTasks();
+
+        assertEquals(List.of("update"), actions);
+        assertEquals(List.of(false), completion);
+        verify(state, never()).updateState(any());
+        verifyNoInteractions(deviceListener);
+    }
+
+    @Test
+    void coreScreenReadBackCannotApplyToAnotherThermostatModel() {
+        // The default fixture is a 7049 valve, not a Core.
+        JsonObject expected = json("""
+                {"screenSetting":{"standByBr":1,"runBr":8,"disturbBr":0,"disturbEnable":false,
+                                  "startTime":"0","endTime":"60"}}
+                """);
+        respond(0, """
+                {"deviceid":"test-valve","params":%s}
+                """.formatted(expected));
+        List<Boolean> completion = new ArrayList<>();
+        submitCoreGroup("screenSetting", expected, completion::add);
+        runScheduledTasks();
+
+        assertEquals(List.of("update", "query"), actions);
+        assertEquals(List.of(false), completion);
+        verify(state, never()).updateState(any());
+        verifyNoInteractions(deviceListener);
+    }
+
+    @Test
+    void queuedRadarEditUsesTheActualReadBackGroupAfterAMismatch() {
+        useDeviceState(7050, "TP-WGZBA");
+        state.updateState(json("""
+                {"params":{"radarSetting":{"enabled":true,"sensitivity":"mid","disturbEnable":false,
+                                           "startTime":"0","endTime":"60","vendorLevel":7}}}
+                """));
+        SonoffAccountHandler account = mock(SonoffAccountHandler.class);
+        when(account.getMode()).thenReturn("cloud");
+        when(account.getState(DEVICE_ID)).thenReturn(state);
+        var thing = ThingBuilder.create(new ThingTypeUID("sonoff", "7050"), "test").build();
+        var handler = new AttachedCoreHandler(thing, account);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+
+        handler.handleCommand(new ChannelUID(thing.getUID(), "radarEnabled"), OnOffType.OFF);
+        handler.handleCommand(new ChannelUID(thing.getUID(), "radarSensitivity"), new StringType("low"));
+        ArgumentCaptor<SonoffCommandMessage> messages = ArgumentCaptor.forClass(SonoffCommandMessage.class);
+        verify(account).queueMessage(messages.capture());
+        SonoffCommandMessage first = messages.getValue();
+        var firstParams = requireNonNull(first.getParams());
+        assertEquals(json("""
+                {"radarSetting":{"enabled":false,"sensitivity":"mid","disturbEnable":false,
+                                 "startTime":"0","endTime":"60","vendorLevel":7}}
+                """), json(gson.toJson(firstParams.getCommand())));
+
+        state.updateState(json("""
+                {"params":{"radarSetting":{"enabled":true,"sensitivity":"mid","disturbEnable":false,
+                                           "startTime":"120","endTime":"60","vendorLevel":8}}}
+                """));
+        handler.updateVerifiedSetting(state, "radarSetting");
+        first.completeCoreSettingVerification(true);
+
+        var secondCaptor = ArgumentCaptor.forClass(SonoffCommandMessage.class);
+        verify(account, times(2)).queueMessage(secondCaptor.capture());
+        SonoffCommandMessage second = secondCaptor.getValue();
+        assertEquals("radarSetting", second.getCommand());
+        var secondParams = requireNonNull(second.getParams());
+        assertEquals(json("""
+                {"radarSetting":{"enabled":true,"sensitivity":"low","disturbEnable":false,
+                                 "startTime":"120","endTime":"60","vendorLevel":8}}
+                """), json(gson.toJson(secondParams.getCommand())));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "0, -10, -1.0", "0, -16, -1.6", "400, -10, -2.0" })
+    void coreHysteresisShowsTheRequestedValueUntilCloudVerificationEnds(int receiptError, int reportedTenths,
+            String finalValue) {
+        useDeviceState(7050, "TP-WGZBA");
+        state.updateState(json("""
+                {"params":{"temControlMinValue":-20,"temControlMaxValue":20}}
+                """));
+        SonoffAccountHandler account = mock(SonoffAccountHandler.class);
+        when(account.getMode()).thenReturn("cloud");
+        when(account.getState(DEVICE_ID)).thenReturn(state);
+        doAnswer(invocation -> {
+            manager.queueMessage(invocation.getArgument(0, SonoffCommandMessage.class));
+            return null;
+        }).when(account).queueMessage(any(SonoffCommandMessage.class));
+
+        var thingType = new ThingTypeUID("sonoff", "7050");
+        var thingId = new ThingUID(thingType, "test");
+        var channel = new ChannelUID(thingId, "hysteresisLow");
+        var thing = ThingBuilder.create(thingType, thingId)
+                .withChannels(List.of(ChannelBuilder.create(channel, "Number").build())).build();
+        var handler = new AttachedCoreHandler(thing, account);
+        var callback = mock(ThingHandlerCallback.class);
+        handler.setCallback(callback);
+        when(transport.getListener(DEVICE_ID)).thenReturn(handler);
+        respond(receiptError, """
+                {"deviceid":"test-valve","params":{"temControlMinValue":%d,"temControlMaxValue":20}}
+                """.formatted(reportedTenths));
+
+        DecimalType requested = new DecimalType("-1.0");
+        handler.handleCommand(channel, requested);
+        verify(callback).stateUpdated(channel, requested);
+        clearInvocations(callback);
+
+        manager.run();
+        runScheduledTasks();
+
+        assertEquals(receiptError == 0 ? List.of("update", "query") : List.of("update"), actions);
+        DecimalType expected = new DecimalType(finalValue);
+        if (!expected.equals(requested)) {
+            verify(callback, atLeastOnce()).stateUpdated(channel, expected);
+        }
+        clearInvocations(callback);
+        handler.handleCommand(channel, RefreshType.REFRESH);
+        verify(callback).stateUpdated(channel, expected);
+    }
+
     private void useGen1DeviceState() {
-        state = deviceState(7017, "TRVZB");
+        useDeviceState(7017, "TRVZB");
+    }
+
+    private void useDeviceState(int uiid, String model) {
+        state = deviceState(uiid, model);
         when(transport.getState(DEVICE_ID)).thenReturn(state);
     }
 
@@ -310,20 +578,35 @@ class SettingVerificationTest {
     }
 
     private void submit(String parameter, JsonPrimitive requested) {
-        submit(parameter, requested, true);
+        submit(parameter, requested, TRV_ZBT);
     }
 
-    private void submit(String parameter, JsonPrimitive requested, boolean secondGeneration) {
+    private void submit(String parameter, JsonPrimitive requested, SonoffThermostatModel model) {
+        manager.queueMessage(settingCommand(parameter, requested, model));
+        manager.run();
+    }
+
+    private void submitCoreGroup(String parameter, JsonObject expected, Consumer<Boolean> completion) {
+        var command = new SonoffCommandMessage(parameter, DEVICE_ID, false, new AbstractCommand<JsonObject>() {
+            @Override
+            public JsonObject getCommand() {
+                return expected;
+            }
+        }).withCoreSettingVerification(expected, completion);
+        manager.queueMessage(command);
+        manager.run();
+    }
+
+    private static SonoffCommandMessage settingCommand(String parameter, JsonPrimitive requested,
+            SonoffThermostatModel model) {
         JsonObject params = new JsonObject();
         params.add(parameter, requested);
-        var command = new SonoffCommandMessage(parameter, DEVICE_ID, false, new AbstractCommand<JsonObject>() {
+        return new SonoffCommandMessage(parameter, DEVICE_ID, false, new AbstractCommand<JsonObject>() {
             @Override
             public JsonObject getCommand() {
                 return params;
             }
-        }).withSettingVerification(requireNonNull(SonoffTrvzbSetting.forParameter(parameter)), secondGeneration);
-        manager.queueMessage(command);
-        manager.run();
+        }).withSettingVerification(requireNonNull(SonoffTrvzbSetting.forParameter(parameter)), model);
     }
 
     private void respond(@Nullable Integer receiptError, String queryResponse) {
@@ -355,6 +638,14 @@ class SettingVerificationTest {
         verify(deviceListener).updateVerifiedSetting(state, parameter);
     }
 
+    private void assertCoreGroupReport(String parameter, JsonObject expected) {
+        ArgumentCaptor<JsonObject> report = ArgumentCaptor.forClass(JsonObject.class);
+        var order = inOrder(state, deviceListener);
+        order.verify(state).updateState(report.capture());
+        order.verify(deviceListener).updateVerifiedSetting(state, parameter);
+        assertEquals(expected, report.getValue().getAsJsonObject("params"));
+    }
+
     private void runScheduledTasks() {
         for (int i = 0; i < 10 && !tasks.isEmpty(); i++) {
             ScheduledTask next = tasks.stream().min(Comparator.comparingLong(ScheduledTask::delay)).orElseThrow();
@@ -380,5 +671,13 @@ class SettingVerificationTest {
     }
 
     private record ScheduledTask(long delay, Runnable callback) {
+    }
+
+    private static final class AttachedCoreHandler extends SonoffTrvzbHandler {
+        AttachedCoreHandler(Thing thing, SonoffAccountHandler account) {
+            super(thing, () -> ZoneOffset.UTC);
+            this.account = account;
+            deviceid = DEVICE_ID;
+        }
     }
 }

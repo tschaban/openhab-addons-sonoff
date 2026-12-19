@@ -48,7 +48,7 @@ import org.xml.sax.SAXException;
 /**
  * Bounded WS-Discovery probe restricted to the already known address of one camera.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 public final class OnvifDiscovery {

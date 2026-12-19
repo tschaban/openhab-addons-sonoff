@@ -687,8 +687,8 @@ class SonoffHandlerFactoryTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 7017, 7049 })
-    void registersAndCreatesDiscoverableTrvzbHandler(int uiid) {
+    @ValueSource(ints = { 7017, 7049, 7050 })
+    void registersAndCreatesDiscoverableThermostatHandler(int uiid) {
         ThingTypeUID type = new ThingTypeUID("sonoff", Integer.toString(uiid));
         when(mockThing.getThingTypeUID()).thenReturn(type);
 

@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests FFmpeg startup and cleanup without opening a camera or running FFmpeg.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 class FfmpegMjpegStreamTest {
     private static final String PROGRAM = Path.of("ffmpeg tools", "ffmpeg.exe").toAbsolutePath().toString();

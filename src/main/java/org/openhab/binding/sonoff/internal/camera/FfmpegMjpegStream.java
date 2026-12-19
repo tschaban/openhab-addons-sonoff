@@ -29,7 +29,7 @@ import org.eclipse.jdt.annotation.Nullable;
 /**
  * Streams an RTSP camera lens as MJPEG using an on-demand FFmpeg process.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 public final class FfmpegMjpegStream implements AutoCloseable {

@@ -65,7 +65,7 @@ import com.google.gson.JsonPrimitive;
 /**
  * Verifies the SONOFF TRV-ZBT Gen2 command constraints and diagnostics.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @ExtendWith(MockitoExtension.class)
 @NonNullByDefault
@@ -374,6 +374,28 @@ class SonoffTrvzbGen2HandlerTest {
         handler.handleCommand(channel("calibrationStatus"), new DecimalType(2));
 
         verify(account, never()).queueMessage(any());
+    }
+
+    @Test
+    void doesNotEnableCoreTimerOnGen2() {
+        when(account.getMode()).thenReturn("cloud");
+        SonoffDeviceState state = device("""
+                {"workMode":"0"}
+                """);
+        lenient().when(account.getState(DEVICE_ID)).thenReturn(state);
+        handler.updateDevice(state);
+        clearInvocations(callback);
+
+        handler.handleCommand(channel("timerDuration"), new DecimalType(10));
+        handler.handleCommand(channel("timerTargetTemperature"), celsius(19));
+        handler.handleCommand(channel("mode"), new StringType("TIMER"));
+        verifyNoInteractions(callback);
+        verify(account, never()).queueMessage(any());
+
+        handler.updateDevice(state.updateState(json("""
+                {"params":{"workMode":"4"}}
+                """)));
+        assertState("mode", UnDefType.UNDEF);
     }
 
     @Test

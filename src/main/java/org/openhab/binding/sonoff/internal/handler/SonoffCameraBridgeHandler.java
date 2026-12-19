@@ -57,7 +57,7 @@ import com.google.gson.JsonArray;
 /**
  * Cloud connection and experimental Zigbee child discovery for CAM-C44HE.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 public class SonoffCameraBridgeHandler extends SonoffZigbeeBridgeHandler {

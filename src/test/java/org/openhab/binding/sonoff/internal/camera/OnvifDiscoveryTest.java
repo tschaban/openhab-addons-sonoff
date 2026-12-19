@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests untrusted WS-Discovery replies without relying on multicast networking.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 class OnvifDiscoveryTest {
     private static final String MESSAGE = "urn:uuid:12345678-1234-1234-1234-123456789012";

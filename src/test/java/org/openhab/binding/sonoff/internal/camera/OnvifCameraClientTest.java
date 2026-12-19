@@ -30,7 +30,7 @@ import com.sun.net.httpserver.HttpServer;
 /**
  * Tests ONVIF requests against a local simulated camera, not a physical device.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 class OnvifCameraClientTest {
     private HttpServer server;

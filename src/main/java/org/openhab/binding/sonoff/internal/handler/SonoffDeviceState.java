@@ -18,6 +18,7 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.sonoff.internal.SonoffBindingConstants;
+import org.openhab.binding.sonoff.internal.SonoffThermostatModel;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.State;
 import org.slf4j.Logger;
@@ -32,7 +33,7 @@ import com.google.gson.JsonPrimitive;
  * The {@link SonoffDeviceState} contains the base state of a device
  *
  * @author David Murton - Initial contribution
- * @author Adrian Czabanowski - TRVZB state decoding
+ * @author tschaban/SmartnyDom - TRVZB state decoding
  */
 
 // Purpose: Gets devices states from payload json and set channel states
@@ -75,19 +76,20 @@ public class SonoffDeviceState {
                 : null;
         this.fw = firmware != null && firmware.isJsonPrimitive() ? firmware.getAsString() : "Not Applicable";
         this.parameters = new SonoffDeviceStateParameters();
-        this.trvzbState = switch (uiid) {
-            case 7017 -> new SonoffTrvzbState(false);
-            case 7049 -> new SonoffTrvzbState(true);
-            default -> null;
-        };
+        SonoffThermostatModel thermostat = SonoffThermostatModel.forUiid(uiid);
+        this.trvzbState = thermostat != null ? new SonoffTrvzbState(thermostat) : null;
         logger.info("-----------------------");
         logger.info("Found: {}", this.name);
         logger.info("Hardware: {}", this.brand + " Model: " + this.model + " FW: " + this.fw);
         logger.info("uiid: {}", this.uiid + ", DeviceId: " + this.deviceid);
-        updateState(device);
+        updateState(device, false);
     }
 
     public SonoffDeviceState updateState(JsonObject device) {
+        return updateState(device, true);
+    }
+
+    private SonoffDeviceState updateState(JsonObject device, boolean live) {
         JsonElement ownerKey = device.get("apikey");
         if (ownerKey != null && ownerKey.isJsonPrimitive() && ownerKey.getAsJsonPrimitive().isString()) {
             String value = ownerKey.getAsString();
@@ -118,7 +120,7 @@ public class SonoffDeviceState {
             SonoffTrvzbState thermostat = trvzbState;
             if (thermostat != null) {
                 SonoffTrvzbDiagnostics.report(uiid, params);
-                thermostat.update(params);
+                thermostat.update(params, live && getCloud());
             } else {
                 setParameters(params);
             }
@@ -195,9 +197,23 @@ public class SonoffDeviceState {
     }
 
     @Nullable
-    String getGen2BoostReturnMode() {
+    String getTimedReturnMode() {
         SonoffTrvzbState thermostat = trvzbState;
-        return thermostat != null ? thermostat.getGen2BoostReturnMode() : null;
+        return thermostat != null ? thermostat.getTimedReturnMode() : null;
+    }
+
+    void invalidateCoreSettingWrites() {
+        SonoffTrvzbState thermostat = trvzbState;
+        if (thermostat != null) {
+            thermostat.invalidateCoreSettingWrites();
+        }
+    }
+
+    @Nullable
+    JsonObject prepareCoreSettingWrite(SonoffCoreSettings.Group group,
+            Map<SonoffCoreSettings.Field, JsonPrimitive> changes) {
+        SonoffTrvzbState thermostat = trvzbState;
+        return thermostat != null ? thermostat.prepareCoreSettingWrite(group, changes) : null;
     }
 
     private static boolean isBooleanValue(JsonElement value) {
@@ -938,6 +954,9 @@ public class SonoffDeviceState {
 
     public void setCloud(Boolean cloud) {
         this.cloud = cloud;
+        if (!cloud && uiid == SonoffThermostatModel.THERMOSTAT_CORE.uiid()) {
+            invalidateCoreSettingWrites();
+        }
     }
 
     public String getDeviceKey() {

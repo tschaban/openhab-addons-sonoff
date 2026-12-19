@@ -28,9 +28,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 
 /**
- * Channel and eWeLink representation for a shared TRVZB and TRV-ZBT setting.
+ * Channel and eWeLink representation for a shared Zigbee thermostat setting.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 public enum SonoffTrvzbSetting {
@@ -44,7 +44,7 @@ public enum SonoffTrvzbSetting {
     CORRECTION("temperatureCorrection", "tempCorrection", Kind.OFFSET, new Range(-70, 70, 1), new Range(-100, 100, 2)),
     VALVE_OPENING("valveOpeningSetting", "openPercent", Kind.PERCENTAGE, new Range(0, 100, 1)),
     VALVE_CLOSING("valveClosingSetting", "closePercent", Kind.PERCENTAGE, new Range(0, 100, 1)),
-    SCREEN_ORIENTATION("screenOrientation", "direction", Kind.ANGLE, new Range(0, 90, 90), new Range(0, 270, 90));
+    SCREEN_ORIENTATION("screenOrientation", "direction", Kind.ANGLE, null, new Range(0, 270, 90));
 
     private static final SonoffTrvzbSetting[] SETTINGS = values();
 
@@ -108,11 +108,14 @@ public enum SonoffTrvzbSetting {
         return null;
     }
 
-    public @Nullable JsonPrimitive fromCommand(Command command, boolean secondGeneration) {
+    public @Nullable JsonPrimitive fromCommand(Command command, SonoffThermostatModel model) {
+        if (!isSupported(model)) {
+            return null;
+        }
         if (kind == Kind.BOOLEAN) {
             return command instanceof OnOffType value ? new JsonPrimitive(value == OnOffType.ON) : null;
         }
-        Range range = range(secondGeneration);
+        Range range = range(model);
         if (range == null) {
             return null;
         }
@@ -143,8 +146,8 @@ public enum SonoffTrvzbSetting {
         return primitive((int) value);
     }
 
-    public @Nullable JsonPrimitive normalize(@Nullable JsonElement value, boolean report, boolean secondGeneration) {
-        if (value == null || !value.isJsonPrimitive()) {
+    public @Nullable JsonPrimitive normalize(@Nullable JsonElement value, boolean report, SonoffThermostatModel model) {
+        if (!isSupported(model) || value == null || !value.isJsonPrimitive()) {
             return null;
         }
         JsonPrimitive scalar = value.getAsJsonPrimitive();
@@ -152,7 +155,7 @@ public enum SonoffTrvzbSetting {
             return scalar.isBoolean() ? scalar : null;
         }
 
-        Range range = range(secondGeneration);
+        Range range = range(model);
         if (range == null) {
             return null;
         }
@@ -177,19 +180,22 @@ public enum SonoffTrvzbSetting {
         }
     }
 
-    public @Nullable State reportedState(@Nullable JsonElement value, boolean secondGeneration) {
-        if (value == null || !value.isJsonPrimitive()) {
+    public @Nullable State reportedState(@Nullable JsonElement value, SonoffThermostatModel model) {
+        if (!isSupported(model) || value == null || !value.isJsonPrimitive()) {
             return null;
         }
         JsonPrimitive scalar = value.getAsJsonPrimitive();
         if (kind == Kind.BOOLEAN) {
             return scalar.isBoolean() ? toState(scalar) : null;
         }
+        Range limit = range(model);
+        if (limit == null) {
+            return null;
+        }
         try {
             int number = scalar.getAsBigDecimal().intValueExact();
-            Range limit = range(secondGeneration);
             // Live reports historically expose raw angles and target temperatures. Query verification stays strict.
-            if ((kind == Kind.OFFSET || kind == Kind.PERCENTAGE) && limit != null && !limit.accepts(number, false)) {
+            if ((kind == Kind.OFFSET || kind == Kind.PERCENTAGE) && !limit.accepts(number, false)) {
                 return null;
             }
             return toState(new JsonPrimitive(number));
@@ -209,8 +215,18 @@ public enum SonoffTrvzbSetting {
         };
     }
 
-    private @Nullable Range range(boolean secondGeneration) {
-        return secondGeneration ? gen2 : gen1;
+    private boolean isSupported(SonoffThermostatModel model) {
+        if (model == SonoffThermostatModel.THERMOSTAT_CORE) {
+            return switch (this) {
+                case CHILD_LOCK, WINDOW_DETECTION, MANUAL_TARGET, FROST_TARGET, CORRECTION -> true;
+                default -> false;
+            };
+        }
+        return true;
+    }
+
+    private @Nullable Range range(SonoffThermostatModel model) {
+        return model == SonoffThermostatModel.TRVZB ? gen1 : gen2;
     }
 
     private JsonPrimitive primitive(int value) {

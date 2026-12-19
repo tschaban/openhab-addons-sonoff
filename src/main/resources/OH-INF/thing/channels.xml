@@ -712,4 +712,87 @@
 		<state readOnly="true"/>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
+
+	<channel-type id="thermostat-core-mode">
+		<item-type>String</item-type>
+		<label>Heating Mode</label>
+		<description>Manual heating, the active schedule, frost protection, five-minute Boost, or Timer</description>
+		<state>
+			<options>
+				<option value="MANUAL">Manual</option>
+				<option value="AUTO">Schedule</option>
+				<option value="OFF">Off (Frost Protection)</option>
+				<option value="BOOST">Boost (5 minutes)</option>
+				<option value="TIMER">Timer</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-core-timer-duration">
+		<item-type unitHint="min">Number:Time</item-type>
+		<label>Timer Duration</label>
+		<description>Heating duration for the next Timer. Select Timer in Heating Mode to start.</description>
+		<state min="1" max="1440" step="1" pattern="%.0f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-core-timer-target">
+		<item-type unitHint="°C">Number:Temperature</item-type>
+		<label>Timer Target Temperature</label>
+		<description>Target temperature for the next Timer. Select Timer in Heating Mode to start.</description>
+		<state min="5" max="30" step="0.5" pattern="%.1f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-core-radar-enabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Radar Enabled</label>
+		<description>Enables the thermostat's radar presence detection</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-core-radar-sensitivity" advanced="true">
+		<item-type>String</item-type>
+		<label>Radar Sensitivity</label>
+		<description>Sensitivity of the thermostat's radar presence detection</description>
+		<state>
+			<options>
+				<option value="low">Low</option>
+				<option value="mid">Medium</option>
+				<option value="high">High</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-core-hysteresis-low" advanced="true">
+		<item-type>Number</item-type>
+		<label>Heating Start Threshold</label>
+		<description>Temperature difference below the target at which heating starts</description>
+		<state min="-2.6" max="-0.2" step="0.1" pattern="%.1f °C"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-core-hysteresis-high" advanced="true">
+		<item-type>Number</item-type>
+		<label>Heating Stop Threshold</label>
+		<description>Temperature difference above the target at which heating stops</description>
+		<state min="0" max="2.6" step="0.1" pattern="%.1f °C"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-core-screen-brightness" advanced="true">
+		<item-type>Number</item-type>
+		<label>Screen Brightness</label>
+		<state min="0" max="8" step="1" pattern="%.0f"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="thermostat-remote-temperature" advanced="true">
+		<item-type unitHint="°C">Number:Temperature</item-type>
+		<label>External Sensor Temperature</label>
+		<description>External sensor temperature reported by the thermostat</description>
+		<state pattern="%.2f %unit%" readOnly="true"/>
+	</channel-type>
 </thing:thing-descriptions>

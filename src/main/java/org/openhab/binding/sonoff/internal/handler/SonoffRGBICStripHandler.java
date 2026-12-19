@@ -36,7 +36,7 @@ import org.slf4j.LoggerFactory;
  * The {@link SonoffRGBICStripHandler} handles RGBIC Light Strips (UUID 173)
  * These devices have music sync functionality and per-mode speed/brightness settings
  *
- * @author Tschaban/SmartnyDom - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 public class SonoffRGBICStripHandler extends SonoffBaseDeviceHandler {

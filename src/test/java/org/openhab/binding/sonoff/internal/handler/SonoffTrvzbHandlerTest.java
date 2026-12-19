@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,7 @@ import com.google.gson.JsonPrimitive;
 /**
  * Verifies TRVZB state updates and cloud command payloads.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @ExtendWith(MockitoExtension.class)
 @NonNullByDefault
@@ -94,9 +95,10 @@ class SonoffTrvzbHandlerTest {
         Thing thing = ThingBuilder.create(THING_TYPE, THING_UID).withChannels(channelTypes.entrySet().stream()
                 .map(entry -> ChannelBuilder.create(channel(entry.getKey()), entry.getValue()).build()).toList())
                 .build();
-        handler = new SonoffTrvzbHandler(thing) {
+        handler = new SonoffTrvzbHandler(thing, () -> ZoneOffset.UTC) {
             @Override
-            ScheduledFuture<?> scheduleManualTargetExpiry(Runnable task) {
+            ScheduledFuture<?> scheduleSettingExpiry(Runnable task, long timeoutSeconds) {
+                assertEquals(10L, timeoutSeconds);
                 manualTargetExpirations.add(task);
                 return mock(ScheduledFuture.class);
             }
@@ -122,7 +124,7 @@ class SonoffTrvzbHandlerTest {
                 .withConfiguration(new Configuration(Map.of("deviceid", DEVICE_ID))).withChannels(original.stream()
                         .map(id -> ChannelBuilder.create(new ChannelUID(uid, id), "Number").build()).toList())
                 .build();
-        var migratedHandler = new SonoffTrvzbHandler(stored);
+        var migratedHandler = new SonoffTrvzbHandler(stored, () -> ZoneOffset.UTC);
         migratedHandler.setCallback(callback);
 
         migratedHandler.initialize();
@@ -458,6 +460,7 @@ class SonoffTrvzbHandlerTest {
         handler.handleCommand(channel("manualTargetTemperature"), celsius(35.5));
         handler.handleCommand(channel("frostProtectionTemperature"), celsius(3.5));
         handler.handleCommand(channel("mode"), new StringType("UNKNOWN"));
+        handler.handleCommand(channel("mode"), new StringType("TIMER"));
         handler.handleCommand(channel("targetTemperature"), celsius(20));
         handler.handleCommand(channel("timerTargetTemperature"), celsius(20));
         handler.handleCommand(channel("fault"), new DecimalType(1));

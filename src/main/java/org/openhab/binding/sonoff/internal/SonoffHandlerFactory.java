@@ -226,6 +226,7 @@ public class SonoffHandlerFactory extends BaseThingHandlerFactory {
                 return new SonoffZigbeeSwitchSingleHandler(thing);
             case "7017":
             case "7049":
+            case "7050":
                 return new SonoffTrvzbHandler(thing, timeZoneProvider::getTimeZone);
             case "7029":
             case "7040":

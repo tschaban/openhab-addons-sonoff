@@ -14,18 +14,20 @@ package org.openhab.binding.sonoff.internal.handler;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.sonoff.internal.SonoffThermostatModel;
 
 /**
- * Operating modes shared by both generations of the SONOFF radiator valve.
+ * Operating modes reported by SONOFF Zigbee thermostats.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 enum SonoffTrvzbMode {
     MANUAL(0),
     OFF(1),
     AUTO(2),
-    BOOST(3);
+    BOOST(3),
+    TIMER(4);
 
     private static final SonoffTrvzbMode[] MODES = values();
 
@@ -37,6 +39,14 @@ enum SonoffTrvzbMode {
 
     String wireCode() {
         return Integer.toString(code);
+    }
+
+    boolean isTimed() {
+        return this == BOOST || this == TIMER;
+    }
+
+    boolean isSupportedBy(SonoffThermostatModel model) {
+        return this != TIMER || model == SonoffThermostatModel.THERMOSTAT_CORE;
     }
 
     static @Nullable SonoffTrvzbMode fromCode(@Nullable Integer code) {

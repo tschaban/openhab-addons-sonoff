@@ -49,7 +49,7 @@ The Sonoff binding allows control and monitoring of eWeLink-based devices using 
 | **3** | Unknown Models | 🔄 Mixed | Socket (3 channels) | |
 | **4** | [Sonoff 4CHPro R3](https://s.smartnydom.pl/r/sonoff-4chr3?ref=openhab) | 🔄 Mixed | Socket (4 channels) | |
 | **5** | [Sonoff POW](https://s.smartnydom.pl/r/sonoff-pow-r2-yt?ref=openhab) | 🔄 Mixed | Power monitoring switch | |
-| **6** | Sonoff [T11C](https://s.smartnydom.pl/r/sonoff-wall-switches?ref=openhab), [TX1C](https://s.smartnydom.pl/r/sonoff-tx-sd?ref=openhab), [G1](<https://s.smartnydom.pl/r/sonoff-wall-switches?ref=openhab> | 🔄 Mixed | Single touch switch | |
+| **6** | Sonoff [T11C](https://s.smartnydom.pl/r/sonoff-wall-switches?ref=openhab), [TX1C](https://s.smartnydom.pl/r/sonoff-tx-sd?ref=openhab), [G1](<https://s.smartnydom.pl/r/sonoff-wall-switches?ref=openhab>) | 🔄 Mixed | Single touch switch | |
 | **7** | Sonoff [T12C](https://s.smartnydom.pl/r/sonoff-wall-switches?ref=openhab), [TX2C](https://s.smartnydom.pl/r/sonoff-tx-sd?ref=openhab) | 🔄 Mixed | Dual touch switch | |
 | **8** | Sonoff [T13C](https://s.smartnydom.pl/r/sonoff-wall-switches?ref=openhab), [TX3C](https://s.smartnydom.pl/r/sonoff-tx-sd?ref=openhab) | 🔄 Mixed | Triple touch switch | |
 | **9** | Unknown Models | 🔄 Mixed | Switch (4 channels) | |
@@ -108,9 +108,12 @@ The Sonoff binding allows control and monitoring of eWeLink-based devices using 
 | **7003** | Sonoff [SNZB-04P](https://s.smartnydom.pl/r/sonoff-snzb-04p-itead?ref=openhab) [SNZB-04PR2](https://s.smartnydom.pl/r/sonoff-snzb-04pr2-itead?ref=openhab) | 🌐 Cloud | Door/window sensor | ⚠️ Testing needed |
 | **7010** | Sonoff [ZBMINIR2](https://s.smartnydom.pl/r/sonoff-zbminir2-itead?ref=openhab) | 🌐 Cloud | Zigbee single relay switch | |
 | **7014** | Sonoff ZigBee [SNZB-02P](https://s.smartnydom.pl/r/sonoff-snzb-02p?ref=openhab), [SNZB-02D](https://s.smartnydom.pl/r/sonoff-snzb-02d-sd?ref=openhab) | 🌐 Cloud | Temperature/humidity sensor | |
+| **7017** | [SONOFF TRVZB](https://s.smartnydom.pl/r/sonoff-trvzb) | 🌐 Cloud | Zigbee thermostatic radiator valve | |
 | **7029** | Sonoff [MINI-ZB2GS-L](https://s.smartnydom.pl/r/sonoff-zb2gs-l?ref=openhab) | 🌐 Cloud | Zigbee dual channel switch with NO neutral wire (MINI Duo L 2-Gang) | |
 | **7038** | Sonoff [SNZB-02DR2](https://s.smartnydom.pl/r/sonoff-snzb-02dr2?ref=openhab) | 🌐 Cloud | Zigbee temperature and humidity sensor with 3.6" LCD display and statistics | |
 | **7040** | Sonoff [MINI-ZB2GS](https://s.smartnydom.pl/r/sonoff-zb2gs?ref=openhab) | 🌐 Cloud | Zigbee dual channel switch (MINI Duo 2-Gang) | ⚠️ Testing needed |
+| **7049** | [SONOFF TRV Gen2 (TRV-ZBT)](https://s.smartnydom.pl/r/itead-sonoff-trv-gen2-itead) | 🌐 Cloud | Zigbee thermostatic radiator Gen2 | |
+| **7050** | [SONOFF Thermostat Core (TP-WGZBA)](https://s.smartnydom.pl/r/itead-sonoff-thermostat-core-itead) | 🌐 Cloud | Thermostat Core Zigbee Smart Thermostat | |
 | **ZCONTACT** | Generic Contact Sensor | 🌐 Cloud | Contact detection | |
 | **ZWATER** | Water Leak Sensor | 🌐 Cloud | Water leak detection | |
 | **ZSWITCH1** | Single Channel Switch | 🌐 Cloud | Single relay | |
@@ -144,12 +147,6 @@ The Sonoff binding allows control and monitoring of eWeLink-based devices using 
 
 > **⚠️ Known Issue:** If using text files and devices don't come online after config changes, remove and re-add the file. In rare cases, you may need to remove and re-add the binding.
 
-### CAM-C44HE live preview
-
-Enable ONVIF/RTSP on the camera and enter its ONVIF username and password on the camera Thing. For live preview, install FFmpeg in the same environment as openHAB. Set the camera's advanced **FFmpeg Install Location** (`ffmpegLocation`) to the full executable path. The default is `/usr/bin/ffmpeg`. Leave the setting empty to disable previews.
-
-The **Fixed Lens Live Preview** (`fixedStream`) and **PTZ Lens Live Preview** (`ptzStream`) channels provide relative openHAB URLs for MJPEG. Link each channel to a String Item, then use its state as the image URL in a Main UI image widget. The URLs work with openHAB's REST authentication rules. Each lens supports one open preview at a time. The binding starts and stops FFmpeg when the preview opens and closes.
-
 ## 🔍 Discovery
 
 - **Initial Discovery:** Run after account setup to create device cache
@@ -170,30 +167,6 @@ The **Fixed Lens Live Preview** (`fixedStream`) and **PTZ Lens Live Preview** (`
 - **Local Supported:** Most switches, POW devices, RF Bridge
 - **Cloud Only:** Zigbee Bridge, GSM sockets, some sensors
 - **Mixed Mode:** Automatically uses local when available, falls back to cloud
-
-### Cloud Relay Command Verification
-
-For the Thing types listed below, the binding queries the cloud after an accepted cloud ON/OFF command and updates the commanded relay channel from the reported state. For a multi-channel switch, only the commanded outlet is updated. A cloud receipt confirms acceptance of the request; it does not by itself confirm that the relay changed. LAN commands and other Thing types are not covered by this read-back. Type 278 has been tested with a physical device; the other types require physical validation of verification across devices and firmware.
-
-- `commandStatus`: types 1, 5, 6, 14, 15, 27, 32, 81, 107, 138, 160, 181, 190, 209, 276, and 7010.
-- `commandStatus0`: types 77, 78, 264, and 268.
-- `commandStatus0` and `commandStatus1`: types 2, 7, 29, 82, 126, 161, 210, 275, 278, 7029, and 7040.
-- `commandStatus0` through `commandStatus2`: types 3, 8, 30, 83, 162, and 211.
-- `commandStatus0` through `commandStatus3`: types 4, 9, 31, 84, and 212.
-
-The Thing setting **Retry Unconfirmed Relay Commands** (`retryUnconfirmedRelayCommands`) for types 1, 4, and 6 is disabled by default. When enabled, the binding can retry an unconfirmed command up to three attempts. Enable it only when repeating an ON/OFF command is safe for the device and its configuration, including inching and interlock settings. The other types listed above do not retry these commands. A failed, missing, or timed-out query is logged and cannot confirm the command; a cloud-reported state also does not independently prove physical actuation. Commands that time out may still execute later.
-
-Link a String Item to the relevant status channel above to use the latest command status in rules or notifications. Numbered channels correspond to zero-based switch outlet numbers. Failed commands and query problems are logged at WARN; successful verification is logged at DEBUG.
-
-- `PENDING`: The command is being processed or checked.
-- `VERIFIED`: A cloud query reported the requested relay state.
-- `FAILED`: The command was rejected or the device reported a different state after the available attempts.
-- `UNVERIFIED`: The binding could not establish the result, for example because a receipt or query timed out, or the query lacked usable state.
-- `NOT_VERIFIED`: The command completed without a cloud read-back, such as a successful LAN command.
-
-These statuses describe the latest command, not continuous monitoring of the relay. They do not prove physical actuation, and a delayed command or a later external change can alter the state after verification.
-
-openHAB autoupdate can optimistically change an Item before the read-back arrives. Consider disabling autoupdate for Items where the displayed state must come from the device, and account for an unavailable or delayed cloud response in automation rules. Verification and retry do not provide a guarantee of delivery.
 
 ### POW/POWR2 Special Configuration
 

@@ -27,6 +27,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.binding.sonoff.internal.SonoffBindingConstants;
@@ -39,6 +41,7 @@ import org.openhab.core.config.discovery.DiscoveryListener;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandler;
 
@@ -373,26 +376,28 @@ class SonoffDiscoveryServiceTest {
         assertEquals("secret-test-key", captured.get(1).getProperties().get("Device Key"));
     }
 
-    @Test
-    void discoversGen2ValveUnderItsZigbeeBridge() throws Exception {
-        JsonObject valve = JsonParser.parseString("""
-                {"deviceid":"test-gen2-valve","name":"Gen2 Valve","brandName":"SONOFF","productModel":"TRV-ZBT",
-                 "extra":{"uiid":7049},"params":{"parentid":"test-zigbee","fwVersion":"1.0.0"}}
-                """).getAsJsonObject();
-        ThingUID bridgeUID = new ThingUID(SonoffBindingConstants.THING_TYPE_195, accountThingUID, "test-zigbee");
+    @ParameterizedTest
+    @CsvSource({ "7017, TRVZB, 195", "7049, TRV-ZBT, 195", "7050, TP-WGZBA, 243" })
+    void discoversThermostatUnderItsZigbeeBridge(int deviceUiid, String model, int bridgeUiid) throws Exception {
+        JsonObject thermostat = JsonParser.parseString("""
+                {"deviceid":"test-thermostat","name":"Thermostat","brandName":"SONOFF","productModel":"%s",
+                 "extra":{"uiid":%d},"params":{"parentid":"test-zigbee","fwVersion":"1.0.0"}}
+                """.formatted(model, deviceUiid)).getAsJsonObject();
+        ThingTypeUID bridgeType = new ThingTypeUID("sonoff", Integer.toString(bridgeUiid));
+        ThingUID bridgeUID = new ThingUID(bridgeType, accountThingUID, "test-zigbee");
         when(mockAccountThing.getThings()).thenReturn(List.of(mockZigbeeBridge));
-        when(mockZigbeeBridge.getThingTypeUID()).thenReturn(SonoffBindingConstants.THING_TYPE_195);
+        when(mockZigbeeBridge.getThingTypeUID()).thenReturn(bridgeType);
         when(mockZigbeeBridge.getUID()).thenReturn(bridgeUID);
         when(mockZigbeeBridge.getHandler()).thenReturn(mockZigbeeBridgeHandler);
         when(mockZigbeeBridgeHandler.getThing()).thenReturn(mockZigbeeBridge);
         when(mockZigbeeBridgeHandler.getSubDevices()).thenReturn(JsonParser.parseString("""
-                [{"deviceid":"test-gen2-valve","uiid":7049}]
-                """).getAsJsonArray());
+                [{"deviceid":"test-thermostat","uiid":%d}]
+                """.formatted(deviceUiid)).getAsJsonArray());
         List<DiscoveryResult> captured = new ArrayList<>();
         SonoffDiscoveryService service = new SonoffDiscoveryService() {
             @Override
             public List<JsonObject> createCache(List<Thing> things) {
-                return List.of(valve);
+                return List.of(thermostat);
             }
 
             @Override
@@ -413,10 +418,11 @@ class SonoffDiscoveryServiceTest {
 
         assertEquals(1, captured.size());
         DiscoveryResult result = captured.getFirst();
-        assertEquals(new ThingUID(SonoffBindingConstants.THING_TYPE_7049, bridgeUID, "test-gen2-valve"),
+        assertEquals(
+                new ThingUID(new ThingTypeUID("sonoff", Integer.toString(deviceUiid)), bridgeUID, "test-thermostat"),
                 result.getThingUID());
         assertEquals(bridgeUID, result.getBridgeUID());
-        assertEquals("TRV-ZBT", result.getProperties().get("Model"));
-        assertEquals("test-gen2-valve", result.getProperties().get("deviceid"));
+        assertEquals(model, result.getProperties().get("Model"));
+        assertEquals("test-thermostat", result.getProperties().get("deviceid"));
     }
 }

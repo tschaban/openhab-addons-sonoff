@@ -52,8 +52,8 @@ import org.xml.sax.SAXException;
 /**
  * Local ONVIF media and PTZ client. Call its blocking methods from a worker, never a framework callback.
  *
- * @author Adrian Czabanowski - Initial contribution
- * @author Adrian Czabanowski - PullPoint subscription recovery
+ * @author tschaban/SmartnyDom - Initial contribution
+ * @author tschaban/SmartnyDom - PullPoint subscription recovery
  */
 @NonNullByDefault
 public class OnvifCameraClient implements AutoCloseable {

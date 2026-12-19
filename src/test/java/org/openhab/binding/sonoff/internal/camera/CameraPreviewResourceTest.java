@@ -29,7 +29,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 /**
  * Tests preview routing without starting FFmpeg or connecting to a camera.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 class CameraPreviewResourceTest {
     private static final String CAMERA_UID = "sonoff:279:bridge:cam";

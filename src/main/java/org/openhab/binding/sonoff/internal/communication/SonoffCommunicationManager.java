@@ -38,6 +38,7 @@ import javax.jmdns.ServiceInfo;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.sonoff.internal.SonoffCacheProvider;
+import org.openhab.binding.sonoff.internal.SonoffThermostatModel;
 import org.openhab.binding.sonoff.internal.communication.SonoffCommandMessage.SettingVerification;
 import org.openhab.binding.sonoff.internal.connection.SonoffConnectionManagerListener;
 import org.openhab.binding.sonoff.internal.dto.commands.CircuitBreakerSwitch;
@@ -45,6 +46,7 @@ import org.openhab.binding.sonoff.internal.dto.commands.MultiSwitch;
 import org.openhab.binding.sonoff.internal.dto.commands.SingleSwitch;
 import org.openhab.binding.sonoff.internal.dto.requests.WebsocketRequest;
 import org.openhab.binding.sonoff.internal.dto.responses.LanResponse;
+import org.openhab.binding.sonoff.internal.handler.SonoffCoreSettings;
 import org.openhab.binding.sonoff.internal.handler.SonoffDeviceListener;
 import org.openhab.binding.sonoff.internal.handler.SonoffDeviceState;
 import org.slf4j.Logger;
@@ -323,6 +325,9 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         pending.forEach((sequence, request) -> {
             if (request.message.getDeviceid().equals(deviceid) && pending.remove(sequence, request)) {
                 request.message.cancel();
+                if (request.message.isCoreSettingVerification()) {
+                    discarded.add(request.message);
+                }
                 cloudSends.remove(sequence);
                 legacyInFlight.compareAndSet(request.message, null);
             }
@@ -343,6 +348,9 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         latestVerificationCommands.forEach((key, message) -> {
             if (message.getDeviceid().equals(deviceid) && latestVerificationCommands.remove(key, message)) {
                 message.cancel();
+                if (message.isCoreSettingVerification()) {
+                    discarded.add(message);
+                }
                 relayStatus(message, "UNVERIFIED");
             }
         });
@@ -355,6 +363,8 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         }
         unverified.putAll(rejected);
         unverified.values().forEach(message -> relayStatus(message, "UNVERIFIED"));
+        discarded.forEach(message -> message.completeCoreSettingVerification(false));
+        rejected.values().forEach(message -> message.completeCoreSettingVerification(false));
     }
 
     private void scheduleDevice(SonoffCommandMessage message, long delay, Runnable event) {
@@ -437,6 +447,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             latestVerificationCommands.forEach((key, message) -> deviceEvent(message, () -> {
                 if (latestVerificationCommands.remove(key, message)) {
                     relayStatus(message, "UNVERIFIED");
+                    message.completeCoreSettingVerification(false);
                 }
             }));
         }
@@ -467,6 +478,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         deviceEvent(message, () -> {
             if (!isCurrent(message, generation)) {
                 legacyInFlight.compareAndSet(message, null);
+                message.completeCoreSettingVerification(false);
                 return;
             }
             if (message.getSequence().equals(0L)) {
@@ -579,11 +591,16 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     }
 
     private void finish(SonoffCommandMessage message) {
+        finish(message, false);
+    }
+
+    private void finish(SonoffCommandMessage message, boolean usableCoreSnapshot) {
         legacyInFlight.compareAndSet(message, null);
         String key = verificationKey(message);
         if (key != null) {
             latestVerificationCommands.remove(key, message);
         }
+        message.completeCoreSettingVerification(usableCoreSnapshot && !message.isCancelled());
     }
 
     private void receipt(Long sequence, JsonObject response, boolean cloud) {
@@ -601,6 +618,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         }
         cloudSends.remove(sequence);
         if (!isCurrent(request.message, request.generation)) {
+            request.message.completeCoreSettingVerification(false);
             return;
         }
         if (request.query) {
@@ -647,6 +665,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     private void queryState(Pending command) {
         SonoffCommandMessage message = command.message;
         if (!isCurrent(message, command.generation)) {
+            message.completeCoreSettingVerification(false);
             return;
         }
         if (!cloudConnected) {
@@ -693,11 +712,17 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             }
         } else {
             pending.remove(sequence, query);
+            message.completeCoreSettingVerification(false);
         }
     }
 
     private void handleQuery(Pending request, JsonObject response) {
         SonoffCommandMessage message = request.message;
+        JsonObject expectedCoreSettings = message.getExpectedCoreSettings();
+        if (expectedCoreSettings != null) {
+            handleCoreSettingQuery(request, response, expectedCoreSettings);
+            return;
+        }
         SettingVerification verification = message.getSettingVerification();
         if (verification != null) {
             handleSettingQuery(request, response, verification);
@@ -778,7 +803,7 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         String parameter = message.getCommand();
         JsonElement params = response.get("params");
         JsonElement value = params != null && params.isJsonObject() ? params.getAsJsonObject().get(parameter) : null;
-        JsonPrimitive observed = verification.setting().normalize(value, true, verification.secondGeneration());
+        JsonPrimitive observed = verification.setting().normalize(value, true, verification.model());
         if (observed == null) {
             String outcome = value != null && !"Boolean".equals(verification.setting().diagnosticType())
                     ? "invalid-value"
@@ -813,12 +838,111 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         finish(message);
     }
 
+    private void handleCoreSettingQuery(Pending query, JsonObject response, JsonObject expected) {
+        SonoffCommandMessage message = query.message;
+        String deviceId = message.getDeviceid();
+        JsonElement id = response.get("deviceid");
+        if (id != null && (!id.isJsonPrimitive() || !id.getAsJsonPrimitive().isString()
+                || !deviceId.equals(id.getAsString()))) {
+            logSettingResult(message, "wrong-device", null);
+            finish(message);
+            return;
+        }
+        if (response.has("error") && !isSuccess(response)) {
+            logSettingResult(message, "query-rejected", null);
+            finish(message);
+            return;
+        }
+        String group = message.getCommand();
+        JsonElement params = response.get("params");
+        if (params == null || !params.isJsonObject()) {
+            logSettingResult(message, "missing", null);
+            finish(message);
+            return;
+        }
+        JsonObject settings = params.getAsJsonObject();
+        JsonObject filtered = new JsonObject();
+        if ("temControlThresholds".equals(group)) {
+            copySetting(settings, filtered, "temControlMinValue");
+            copySetting(settings, filtered, "temControlMaxValue");
+        } else {
+            copySetting(settings, filtered, group);
+        }
+        if (!SonoffCoreSettings.isUsableSnapshot(group, filtered)) {
+            logSettingResult(message, "missing-or-invalid", null);
+            finish(message);
+            return;
+        }
+        SonoffDeviceState state = listener.getState(deviceId);
+        SonoffDeviceListener deviceListener = listener.getListener(deviceId);
+        if (state == null || state.getUiid() != SonoffThermostatModel.THERMOSTAT_CORE.uiid()
+                || deviceListener == null) {
+            logSettingResult(message, "wrong-model-or-unavailable", null);
+            finish(message);
+            return;
+        }
+        if (!isCurrent(message, query.generation)) {
+            finish(message);
+            return;
+        }
+        JsonObject report = new JsonObject();
+        report.addProperty("deviceid", deviceId);
+        report.add("params", filtered);
+        state.updateState(report);
+        deviceListener.updateVerifiedSetting(state, group);
+        logSettingResult(message, matchesCoreSettings(expected, filtered) ? "verified" : "mismatch", null);
+        finish(message, true);
+    }
+
+    private static void copySetting(JsonObject settings, JsonObject filtered, String key) {
+        JsonElement field = settings.get(key);
+        if (field != null) {
+            filtered.add(key, field.deepCopy());
+        }
+    }
+
+    private static boolean matchesCoreSettings(JsonElement expected, @Nullable JsonElement observed) {
+        if (observed == null) {
+            return false;
+        }
+        if (expected.isJsonObject() && observed.isJsonObject()) {
+            JsonObject parameters = observed.getAsJsonObject();
+            return expected.getAsJsonObject().entrySet().stream()
+                    .allMatch(entry -> matchesCoreSettings(entry.getValue(), parameters.get(entry.getKey())));
+        }
+        if (expected.isJsonPrimitive() && observed.isJsonPrimitive()) {
+            JsonPrimitive requested = expected.getAsJsonPrimitive();
+            JsonPrimitive response = observed.getAsJsonPrimitive();
+            if (requested.isNumber() && response.isNumber()) {
+                return requested.getAsBigDecimal().compareTo(response.getAsBigDecimal()) == 0;
+            }
+            return requested.equals(response);
+        }
+        if (expected.isJsonArray() && observed.isJsonArray()) {
+            JsonArray expectedEntries = expected.getAsJsonArray();
+            JsonArray observedEntries = observed.getAsJsonArray();
+            if (expectedEntries.size() != observedEntries.size()) {
+                return false;
+            }
+            for (int index = 0; index < expectedEntries.size(); index++) {
+                if (!matchesCoreSettings(expectedEntries.get(index), observedEntries.get(index))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return expected.isJsonNull() && observed.isJsonNull();
+    }
+
     private void logSettingResult(SonoffCommandMessage message, String outcome, @Nullable JsonPrimitive observed) {
         SettingVerification verification = message.getSettingVerification();
         if (logger.isDebugEnabled() && verification != null) {
             logger.debug("Cloud {} setting device={} parameter={} outcome={} expected={} observed={}",
                     verification.setting().diagnosticType(), diagnosticDeviceTag(message), message.getCommand(),
                     outcome, verification.expected().getAsString(), observed != null ? observed.getAsString() : null);
+        } else if (logger.isDebugEnabled() && message.isCoreSettingVerification()) {
+            logger.debug("Cloud Core setting device={} parameter={} outcome={}", diagnosticDeviceTag(message),
+                    message.getCommand(), outcome);
         }
     }
 
@@ -920,25 +1044,31 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
     public void queueMessage(SonoffCommandMessage message) {
         long generation = lifecycle.get();
         deviceEvent(message.getDeviceid(), () -> {
-            boolean queued;
-            String key;
+            boolean queued = false;
+            String key = null;
+            SonoffCommandMessage previous = null;
             synchronized (sendGate) {
-                if (message.isCancelled() || !running || lifecycle.get() != generation) {
-                    return;
+                if (!message.isCancelled() && running && lifecycle.get() == generation) {
+                    message.setSequence();
+                    message.setQueueGeneration(generation);
+                    key = verificationKey(message);
+                    if (key != null) {
+                        previous = latestVerificationCommands.put(key, message);
+                    }
+                    queued = addToQueue(message);
+                    if (!queued && key != null) {
+                        latestVerificationCommands.remove(key, message);
+                    }
                 }
-                message.setSequence();
-                message.setQueueGeneration(generation);
-                key = verificationKey(message);
-                if (key != null) {
-                    latestVerificationCommands.put(key, message);
-                }
-                queued = addToQueue(message);
-                if (!queued && key != null) {
-                    latestVerificationCommands.remove(key, message);
-                }
+            }
+            if (previous != null && previous != message) {
+                previous.completeCoreSettingVerification(false);
             }
             if (key != null) {
                 relayStatus(message, queued ? "PENDING" : "UNVERIFIED");
+            }
+            if (!queued) {
+                message.completeCoreSettingVerification(false);
             }
         }, message);
     }
@@ -957,7 +1087,11 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
         }
         boolean added = priority ? queue.offerFirst(message) : queue.offerLast(message);
         if (!added) {
-            logger.warn("Command queue full; command for device {} was not queued", message.getDeviceid());
+            if (message.isCoreSettingVerification()) {
+                logSettingResult(message, "queue-full", null);
+            } else {
+                logger.warn("Command queue full; command for device {} was not queued", message.getDeviceid());
+            }
             message.cancel();
         }
         return added;
@@ -972,8 +1106,12 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
     private void sendMessage(SonoffCommandMessage message, Consumer<String> sender) {
         logger.debug("************* SEND MESSAGE START *************");
-        logger.debug("Command: {}, DeviceID: {}, Sequence: {}", message.getCommand(), message.getDeviceid(),
-                message.getSequence());
+        if (message.isCoreSettingVerification()) {
+            logSettingResult(message, "sending", null);
+        } else {
+            logger.debug("Command: {}, DeviceID: {}, Sequence: {}", message.getCommand(), message.getDeviceid(),
+                    message.getSequence());
+        }
         logger.debug("LAN supported: {}, LAN connected: {}, Cloud connected: {}, Mode: {}", message.getLanSupported(),
                 lanConnected, cloudConnected, mode);
 
@@ -992,8 +1130,12 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
 
         // Dont send commands if not supported by local mode
         if (!message.getLanSupported() && mode.equals("local")) {
-            logger.warn("Cannot send command {} for device {}, Not supported by local mode", message.getCommand(),
-                    message.getDeviceid());
+            if (message.isCoreSettingVerification()) {
+                logSettingResult(message, "cloud-required", null);
+            } else {
+                logger.warn("Cannot send command {} for device {}, Not supported by local mode", message.getCommand(),
+                        message.getDeviceid());
+            }
             logger.debug("************* SEND MESSAGE END (UNSUPPORTED) *************");
             return;
         }
@@ -1050,7 +1192,9 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             }
 
             String params = gson.toJson(message.getParams().getCommand());
-            logger.debug("Command params JSON: {}", params);
+            if (!message.isCoreSettingVerification()) {
+                logger.debug("Command params JSON: {}", params);
+            }
             WebsocketRequest request = new WebsocketRequest(message.getSequence(), ownerApiKey(message.getDeviceid()),
                     apiKey, message.getDeviceid(), gson.fromJson(params, JsonObject.class));
             String fullRequest = gson.toJson(request);
@@ -1068,6 +1212,11 @@ public class SonoffCommunicationManager implements Runnable, SonoffConnectionMan
             }
             sender.accept(fullRequest);
             logger.debug("************* SEND MESSAGE END (CLOUD) *************");
+            return;
+        }
+
+        if (message.isCoreSettingVerification()) {
+            logSettingResult(message, "disconnected", null);
             return;
         }
 

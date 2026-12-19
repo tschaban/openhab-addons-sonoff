@@ -37,7 +37,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 /**
  * Serves the camera previews through the openHAB REST application.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 @Component(service = CameraPreviewResource.class)

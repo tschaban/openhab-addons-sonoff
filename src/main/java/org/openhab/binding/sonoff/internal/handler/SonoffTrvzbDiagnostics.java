@@ -12,19 +12,23 @@
  */
 package org.openhab.binding.sonoff.internal.handler;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.binding.sonoff.internal.SonoffThermostatModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * Logs selected eWeLink TRVZB report fields for thermostat diagnostics.
+ * Logs selected eWeLink report fields for SONOFF Zigbee thermostat diagnostics.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @NonNullByDefault
 final class SonoffTrvzbDiagnostics {
@@ -39,6 +43,15 @@ final class SonoffTrvzbDiagnostics {
             "boost", "boostMode", "boostDuration", "boostTime", "boostEndTime", "isSupportBoost", "isSupportTimerMode",
             "openPercent", "closePercent", "childLock", "smartTemControl", "direction", "windowSwitch",
             "tempCorrection");
+    private static final List<String> CORE_CONTROL_FIELDS = List.of("temControl", "temControlMinValue",
+            "temControlMaxValue");
+    private static final List<String> CORE_RADAR_FIELDS = List.of("enabled", "sensitivity", "disturbEnable",
+            "startTime", "endTime");
+    private static final List<String> CORE_SCREEN_FIELDS = List.of("standByBr", "runBr", "disturbEnable", "disturbBr",
+            "startTime", "endTime");
+    private static final Set<String> RADAR_SENSITIVITIES = Set.of("low", "mid", "middle", "medium", "high");
+    private static final Pattern CORE_NUMBER = Pattern.compile("[+-]?[0-9]{1,5}(?:\\.[0-9]{1,4})?");
+    private static final Pattern CORE_TIME = Pattern.compile("(?:[01]?[0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?");
 
     private SonoffTrvzbDiagnostics() {
     }
@@ -65,5 +78,65 @@ final class SonoffTrvzbDiagnostics {
         if (!fields.isEmpty()) {
             LOGGER.debug("TRVZB report fields={} values={} uiid={}", fields, values, uiid);
         }
+
+        if (uiid == SonoffThermostatModel.THERMOSTAT_CORE.uiid()) {
+            JsonObject coreSettings = copyCoreScalars(params, CORE_CONTROL_FIELDS);
+            addCoreSettingsGroup(coreSettings, params, "radarSetting", CORE_RADAR_FIELDS);
+            addCoreSettingsGroup(coreSettings, params, "screenSetting", CORE_SCREEN_FIELDS);
+            if (!coreSettings.isEmpty()) {
+                LOGGER.debug("Thermostat Core settings report uiid={} values={}", uiid, coreSettings);
+            }
+        }
+    }
+
+    private static void addCoreSettingsGroup(JsonObject target, JsonObject params, String key, List<String> fields) {
+        JsonElement value = params.get(key);
+        if (value == null) {
+            return;
+        }
+        if (value.isJsonNull()) {
+            target.add(key, value);
+        } else if (value.isJsonObject()) {
+            JsonObject group = copyCoreScalars(value.getAsJsonObject(), fields);
+            if (!group.isEmpty()) {
+                target.add(key, group);
+            }
+        }
+    }
+
+    private static JsonObject copyCoreScalars(JsonObject source, List<String> fields) {
+        JsonObject filtered = new JsonObject();
+        for (String key : fields) {
+            JsonElement value = source.get(key);
+            if (value != null && isCoreScalar(key, value)) {
+                filtered.add(key, value);
+            }
+        }
+        return filtered;
+    }
+
+    private static boolean isCoreScalar(String key, JsonElement value) {
+        if (value.isJsonNull()) {
+            return true;
+        }
+        if (!value.isJsonPrimitive()) {
+            return false;
+        }
+        var scalar = value.getAsJsonPrimitive();
+        if (scalar.isBoolean() || CORE_NUMBER.matcher(scalar.getAsString()).matches()) {
+            return true;
+        }
+        if (!scalar.isString()) {
+            return false;
+        }
+
+        String token = scalar.getAsString();
+        return switch (key) {
+            case "sensitivity" -> RADAR_SENSITIVITIES.contains(token.toLowerCase(Locale.ROOT));
+            case "startTime", "endTime" -> CORE_TIME.matcher(token).matches();
+            case "enabled", "disturbEnable", "temControl" ->
+                "on".equalsIgnoreCase(token) || "off".equalsIgnoreCase(token);
+            default -> false;
+        };
     }
 }

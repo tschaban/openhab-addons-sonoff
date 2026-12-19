@@ -32,7 +32,7 @@ import ch.qos.logback.core.read.ListAppender;
 /**
  * Ensures useful ONVIF diagnostics do not disclose the camera credentials or address.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 @Isolated
 class OnvifDiagnosticsTest {

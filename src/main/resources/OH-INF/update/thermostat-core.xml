@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<update:update-descriptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:update="https://openhab.org/schemas/update-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/update-description/v1.0.0 https://openhab.org/schemas/update-description-1.0.0.xsd">
+	<thing-type uid="sonoff:7050">
+		<instruction-set targetVersion="1">
+			<add-channel id="timerDuration">
+				<type>sonoff:thermostat-core-timer-duration</type>
+			</add-channel>
+			<add-channel id="timerTargetTemperature">
+				<type>sonoff:thermostat-core-timer-target</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="radarEnabled">
+				<type>sonoff:thermostat-core-radar-enabled</type>
+			</add-channel>
+			<add-channel id="radarSensitivity">
+				<type>sonoff:thermostat-core-radar-sensitivity</type>
+			</add-channel>
+			<add-channel id="hysteresisLow">
+				<type>sonoff:thermostat-core-hysteresis-low</type>
+			</add-channel>
+			<add-channel id="hysteresisHigh">
+				<type>sonoff:thermostat-core-hysteresis-high</type>
+			</add-channel>
+			<add-channel id="screenStandbyBrightness">
+				<type>sonoff:thermostat-core-screen-brightness</type>
+				<label>Screen Standby Brightness</label>
+			</add-channel>
+			<add-channel id="screenActiveBrightness">
+				<type>sonoff:thermostat-core-screen-brightness</type>
+				<label>Screen Active Brightness</label>
+			</add-channel>
+			<add-channel id="screenNightBrightness">
+				<type>sonoff:thermostat-core-screen-brightness</type>
+				<label>Screen Night Brightness</label>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+</update:update-descriptions>

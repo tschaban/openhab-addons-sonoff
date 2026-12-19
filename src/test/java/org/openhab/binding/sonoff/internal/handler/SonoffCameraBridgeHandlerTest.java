@@ -25,7 +25,7 @@ import com.google.gson.JsonParser;
 /**
  * Tests cloud state and child discovery data for the CAM-C44HE bridge.
  *
- * @author Adrian Czabanowski - Initial contribution
+ * @author tschaban/SmartnyDom - Initial contribution
  */
 class SonoffCameraBridgeHandlerTest {
     private static JsonObject device() {
